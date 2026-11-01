@@ -1,5 +1,5 @@
 FROM node:22
-WORKDIR /app
+WORKDIR dist/app
 COPY . .
 RUN npm install
 RUN npm run build
