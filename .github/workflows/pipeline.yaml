@@ -32,8 +32,8 @@ jobs:
       - name: Build imagen para escaneo
         uses: docker/build-push-action@v5
         with:
-            context: ./${{ matrix.service }}
-            file: ./${{ matrix.service }}/Dockerfile
+            context: ./src/${{ matrix.service }}
+            file: ./src/${{ matrix.service }}/Dockerfile
             push: false
             load: true
 
