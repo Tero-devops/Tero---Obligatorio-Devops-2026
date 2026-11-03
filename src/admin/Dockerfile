@@ -1,12 +1,16 @@
 FROM node:26-alpine
 
-# Actualiza npm y las dependencias que vienen incluidas con esa versión
+# Actualiza npm global
 RUN npm install -g npm@12.2.1
 
 WORKDIR /app
 
-COPY . .
+# Instala las dependencias registradas en el lockfile
+COPY package.json package.json ./
 RUN npm install
+
+# Copia el código y compila
+COPY . .
 RUN npm run build
 
 ENV PORT=8080
