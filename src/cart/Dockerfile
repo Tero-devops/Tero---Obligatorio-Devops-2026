@@ -1,7 +1,8 @@
-FROM python:3.15-alpine
+FROM python:3.15.2-alpine
 WORKDIR /app
 COPY . .
-RUN pip install -r requirements.txt
+RUN pip install --no-cache-dir -r requirements.txt \
+    && pip uninstall -y pip
 ENV CART_PERSISTENCE_PROVIDER=in-memory
 ENV PORT=8080
 EXPOSE 8080
