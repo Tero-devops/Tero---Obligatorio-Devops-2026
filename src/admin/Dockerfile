@@ -1,7 +1,7 @@
 FROM node:26-alpine
 
 # Actualiza npm global
-RUN npm install -g npm@12.2.1
+RUN npm install -g npm@12.2.2
 
 WORKDIR /app
 
