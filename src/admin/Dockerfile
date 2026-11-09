@@ -5,8 +5,8 @@ RUN npm install -g npm@12.2.2
 
 WORKDIR /app
 
-# Instala las dependencias registradas en el lockfile
-COPY package.json package.json ./
+# Copia el archivo de dependencias
+COPY package.json ./
 RUN npm install
 
 # Copia el código y compila
@@ -15,5 +15,7 @@ RUN npm run build
 
 ENV PORT=8080
 EXPOSE 8080
+
+USER node
 
 CMD ["node", "dist/app.js"]
