@@ -8,28 +8,18 @@ on:
   workflow_dispatch:
 
 jobs:
-  build:
-    name: Build
+  build-and-scan::
+    name: Build y Scan de seguridad (Trivy)
     runs-on: ubuntu-latest
-    steps:
-      - name: Checkout código
-        uses: actions/checkout@v4
-
-      - name: Simular build
-        run: echo "Construyendo la aplicación..."
-
-  scan:
-    name: Scan de seguridad (Trivy)
-    runs-on: ubuntu-latest
-    needs: build
     strategy: 
         matrix: 
             service: [admin, cart, catalog, checkout, orders, ui]
+
     steps:
       - name: Checkout código
         uses: actions/checkout@v4
 
-      - name: Build imagen para escaneo
+      - name: Build imagen
         uses: docker/build-push-action@v5
         with:
             context: ./src/${{ matrix.service }}
@@ -38,7 +28,7 @@ jobs:
             load: true
             tags: tero-github-actions:${{ github.sha }}
 
-      - name: Escaneo Trivy
+      - name: Scan Trivy
         uses: aquasecurity/trivy-action@master
         with:
           image-ref: tero-github-actions:${{ github.sha }}
@@ -47,3 +37,18 @@ jobs:
           ignore-unfixed: true
           vuln-type: 'os,library'
           severity: 'CRITICAL,HIGH'
+
+    sonar:
+      name: Análisis de código con SonarCloud
+      runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout código
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Análisis SonarCloud
+        uses: SonarSource/sonarqube-scan-action@v4.1.0
+        env:
+          SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
