@@ -8,12 +8,13 @@ on:
   workflow_dispatch:
 
 jobs:
-  build-and-scan::
+  build-and-scan:
     name: Build y Scan de seguridad (Trivy)
     runs-on: ubuntu-latest
-    strategy: 
-        matrix: 
-            service: [admin, cart, catalog, checkout, orders, ui]
+
+    strategy:
+      matrix:
+        service: [admin, cart, catalog, checkout, orders, ui]
 
     steps:
       - name: Checkout código
@@ -22,11 +23,11 @@ jobs:
       - name: Build imagen
         uses: docker/build-push-action@v5
         with:
-            context: ./src/${{ matrix.service }}
-            file: ./src/${{ matrix.service }}/Dockerfile
-            push: false
-            load: true
-            tags: tero-github-actions:${{ github.sha }}
+          context: ./src/${{ matrix.service }}
+          file: ./src/${{ matrix.service }}/Dockerfile
+          push: false
+          load: true
+          tags: tero-github-actions:${{ github.sha }}
 
       - name: Scan Trivy
         uses: aquasecurity/trivy-action@master
@@ -38,9 +39,9 @@ jobs:
           vuln-type: 'os,library'
           severity: 'CRITICAL,HIGH'
 
-    sonar:
-      name: Análisis de código con SonarCloud
-      runs-on: ubuntu-latest
+  sonar:
+    name: Análisis de calidad (SonarCloud)
+    runs-on: ubuntu-latest
 
     steps:
       - name: Checkout código
