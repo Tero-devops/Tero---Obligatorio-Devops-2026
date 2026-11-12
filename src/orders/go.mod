@@ -56,3 +56,6 @@ require (
 	google.golang.org/protobuf v1.36.8 // indirect
 	gopkg.in/yaml.v3 v3.0.1 // indirect
 )
+replace golang.org/x/crypto => golang.org/x/crypto v0.56.0
+replace github.com/jackc/pgx/v5 => github.com/jackc/pgx/v5 v5.9.2
+replace golang.org/x/net => golang.org/x/net v0.62.0
