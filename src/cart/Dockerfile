@@ -1,7 +1,13 @@
-FROM python:3.12
+FROM python:3.15.2-alpine
 WORKDIR /app
 COPY . .
-RUN pip install -r requirements.txt
+RUN pip install --no-cache-dir -r requirements.txt \
+    && pip uninstall -y pip
+
+# la instalación ocurre antes del cambio de usuario.
+RUN adduser -D appuser
+USER appuser
+
 ENV CART_PERSISTENCE_PROVIDER=in-memory
 ENV PORT=8080
 EXPOSE 8080

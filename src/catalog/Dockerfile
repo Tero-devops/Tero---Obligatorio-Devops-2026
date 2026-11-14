@@ -1,4 +1,4 @@
-FROM golang:1.24
+FROM golang:1.27.3-alpine3.24
 WORKDIR /app
 COPY . .
 RUN go mod download
