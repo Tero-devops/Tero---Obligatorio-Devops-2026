@@ -24,14 +24,30 @@ jobs:
           git secrets --register-aws
           git secrets --scan -r
 
-  build-and-scan:
-    name: Build y Scan de seguridad (Trivy)
+  sonar:
+    name: Análisis de calidad (SonarCloud)
+    needs: secret-scan
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout código
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Análisis SonarCloud
+        uses: SonarSource/sonarqube-scan-action@v8.3.0
+        env:
+          SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
+
+  build-scan-push:
+    name: Build, Trivy y publicación en ECR
     needs: [secret-scan, sonar]
     runs-on: ubuntu-latest
 
     permissions:
       contents: read
-      packages: write
+      id-token: write
 
     strategy:
       matrix:
@@ -62,32 +78,28 @@ jobs:
           vuln-type: 'os,library'
           severity: 'CRITICAL,HIGH'
 
-      - name: Iniciar sesión en GHCR
+      - name: Obtener credenciales temporales de AWS
         if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
-        uses: docker/login-action@v3
+        uses: aws-actions/configure-aws-credentials@v4
         with:
-          registry: ghcr.io
-          username: ${{ github.actor }}
-          password: ${{ secrets.GITHUB_TOKEN }}
+          role-to-assume: ${{ vars.AWS_ROLE_ARN }}
+          aws-region: ${{ vars.AWS_REGION }}
 
-      - name: Publicar imagen en GHCR
+      - name: Iniciar sesión en Amazon ECR
         if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
-        run: |
-          docker tag tero-github-actions:${{ github.sha }} ghcr.io/tero-devops/${{ matrix.service }}:${{ github.sha }}
-          docker push ghcr.io/tero-devops/${{ matrix.service }}:${{ github.sha }}
-
-  sonar:
-    name: Análisis de calidad (SonarCloud)
-    needs: secret-scan
-    runs-on: ubuntu-latest
-
-    steps:
-      - name: Checkout código
-        uses: actions/checkout@v4
-        with:
-          fetch-depth: 0
-
-      - name: Análisis SonarCloud
-        uses: SonarSource/sonarqube-scan-action@v8.3.0
         env:
-          SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
+          AWS_REGION: ${{ vars.AWS_REGION }}
+          ECR_REGISTRY: ${{ vars.ECR_REGISTRY }}
+        run: |
+          aws ecr get-login-password --region "$AWS_REGION" |
+            docker login --username AWS --password-stdin "$ECR_REGISTRY"
+
+      - name: Publicar imagen en Amazon ECR
+        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+        env:
+          ECR_REGISTRY: ${{ vars.ECR_REGISTRY }}
+          SERVICE: ${{ matrix.service }}
+          IMAGE_TAG: ${{ github.sha }}
+        run: |
+          docker tag "tero-github-actions:$IMAGE_TAG" "$ECR_REGISTRY/$SERVICE:$IMAGE_TAG"
+          docker push "$ECR_REGISTRY/$SERVICE:$IMAGE_TAG"
