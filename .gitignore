@@ -1,2 +1,28 @@
-*.txt
-!requirements.txt
+# Dependencias y compilaciones de Node.js
+node_modules/
+dist/
+
+# Archivos locales de Yarn
+.yarn/cache/
+.yarn/install-state.gz
+
+# Archivos locales de Python
+__pycache__/
+*.py[cod]
+.venv/
+
+# Variables de entorno
+.env
+.env.*
+!.env.example
+
+# Logs
+*.log
+
+# Archivos locales de Terraform
+.terraform/
+*.tfstate
+*.tfstate.*
+
+# Reportes de trivy locales
+trivy/

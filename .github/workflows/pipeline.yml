@@ -31,7 +31,7 @@ jobs:
 
     strategy:
       matrix:
-        service: [admin, cart, catalog, orders, ui]
+        service: [admin, cart, catalog, checkout, orders, ui]
 
     steps:
       - name: Checkout código
