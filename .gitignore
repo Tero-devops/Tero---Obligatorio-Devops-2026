@@ -26,3 +26,6 @@ __pycache__/
 
 # Reportes de trivy locales
 trivy/
+
+#Reportes de vulnerabilidades de trivy
+*.txt

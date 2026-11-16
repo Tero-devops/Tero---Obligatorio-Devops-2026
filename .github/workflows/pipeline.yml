@@ -45,10 +45,6 @@ jobs:
     needs: [secret-scan, sonar]
     runs-on: ubuntu-latest
 
-    permissions:
-      contents: read
-      id-token: write
-
     strategy:
       matrix:
         service: [admin, cart, catalog, checkout, orders, ui]
@@ -78,11 +74,12 @@ jobs:
           vuln-type: 'os,library'
           severity: 'CRITICAL,HIGH'
 
-      - name: Obtener credenciales temporales de AWS
+      - name: Configurar credenciales de AWS
         if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
         uses: aws-actions/configure-aws-credentials@v4
         with:
-          role-to-assume: ${{ vars.AWS_ROLE_ARN }}
+          aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
+          aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
           aws-region: ${{ vars.AWS_REGION }}
 
       - name: Iniciar sesión en Amazon ECR
