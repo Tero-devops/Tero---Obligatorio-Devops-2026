@@ -99,5 +99,5 @@ jobs:
           SERVICE: ${{ matrix.service }}
           IMAGE_TAG: ${{ github.sha }}
         run: |
-          docker tag "tero-github-actions:$IMAGE_TAG" "$ECR_REGISTRY/$SERVICE:$IMAGE_TAG"
-          docker push "$ECR_REGISTRY/$SERVICE:$IMAGE_TAG"
+          docker tag "tero-github-actions:$IMAGE_TAG" "$ECR_REGISTRY/container_registry:$SERVICE-$IMAGE_TAG"
+          docker push "$ECR_REGISTRY/container_registry:$SERVICE-$IMAGE_TAG"
