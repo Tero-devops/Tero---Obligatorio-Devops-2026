@@ -23,6 +23,8 @@ __pycache__/
 .terraform/
 *.tfstate
 *.tfstate.*
+*.tfplan
+tfplan
 
 # Reportes de trivy locales
 trivy/

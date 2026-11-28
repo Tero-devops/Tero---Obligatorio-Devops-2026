@@ -1,14 +1,17 @@
-terraform {
-  required_version = ">= 1.5"
-
-  required_providers {
-    aws = {
-      source  = "hashicorp/aws"
-      version = "~> 6.0"
-    }
-  }
+data "aws_iam_role" "labrole" {
+  name = "LabRole"
 }
 
-provider "aws" {
-  region = var.aws_region
+module "networking" {
+  source             = "../modules/networking"
+  vpc_name           = var.vpc_name
+  vpc_cidr_block     = var.vpc_cidr_block
+  public_subnets     = var.public_subnet_cidr_blocks
+  availability_zones = var.azs
+  cluster_name       = var.cluster_name
+}
+
+module "ecr" {
+  source = "../modules/ecr"
+  name   = var.app_name
 }
