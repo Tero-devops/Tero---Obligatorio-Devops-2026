@@ -84,7 +84,9 @@ jobs:
           aws-region: ${{ vars.AWS_REGION }}
 
       - name: Iniciar sesión en Amazon ECR
+        id: login-ecr
         if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+        uses: aws-actions/amazon-ecr-login@v2
         env:
           ECR_REPOSITORY_URL: ${{ needs.terraform.outputs.ecr_repository_url }}
         run: |
@@ -95,9 +97,9 @@ jobs:
       - name: Publicar imagen en Amazon ECR
         if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
         env:
-          ECR_REPOSITORY_URL: ${{ needs.terraform.outputs.ecr_repository_url }}
+          REGISTRY: ${{ needs.terraform.outputs.ecr_repository_url }}
           SERVICE: ${{ matrix.service }}
           IMAGE_TAG: ${{ github.sha }}
         run: |
-          docker tag "tero-github-actions:$IMAGE_TAG" "$ECR_REPOSITORY_URL:$SERVICE-$IMAGE_TAG"
-          docker push "$ECR_REPOSITORY_URL:$SERVICE-$IMAGE_TAG"
+          docker tag "tero-github-actions:$IMAGE_TAG" "$REGISTRY/container_registry:$SERVICE-$IMAGE_TAG"
+          docker push "$REGISTRY/container_registry:$SERVICE-$IMAGE_TAG"
