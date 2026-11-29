@@ -13,6 +13,11 @@ variable "public_subnets" {
   type        = list(string)
 }
 
+variable "private_subnets" {
+  description = "Lista de CIDRs de subnets privadas"
+  type        = list(string)
+}
+
 variable "availability_zones" {
   description = "Zonas de disponibilidad"
   type        = list(string)
