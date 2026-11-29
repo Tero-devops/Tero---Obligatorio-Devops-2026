@@ -26,6 +26,11 @@ variable "public_subnet_cidr_blocks" {
   type        = list(string)
 }
 
+variable "private_subnet_cidr_blocks" {
+  description = "Los bloques CIDR para las subredes privadas"
+  type        = list(string)
+}
+
 variable "azs" {
   description = "Las zonas de disponibilidad para la VPC"
   type        = list(string)
