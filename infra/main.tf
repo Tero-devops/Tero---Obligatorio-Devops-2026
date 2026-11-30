@@ -12,6 +12,14 @@ module "networking" {
   cluster_name       = var.cluster_name
 }
 
+module "eks" {
+  source = "../modules/eks"
+  kubernetes_version = var.kubernetes_version
+  subnet_ids = module.networking.public_subnet_ids
+  cluster_role_arn   = data.aws_iam_role.labrole.arn
+  cluster_name       = var.cluster_name
+}
+
 module "ecr" {
   source = "../modules/ecr"
   name   = var.app_name
