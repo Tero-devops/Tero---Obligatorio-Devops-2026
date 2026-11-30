@@ -1,11 +1,11 @@
 FROM node:26-alpine
 
-RUN npm install -g npm@12.2.2
+RUN npm install -g npm@12.2.2 --ignore-scripts
 
 WORKDIR /app
 
 COPY package.json ./
-RUN npm install
+RUN npm install --ignore-scripts
 
 COPY . .
 RUN npm run build

@@ -1,13 +1,13 @@
 FROM node:26-alpine3.24 AS build
 
 # Actualiza npm global
-RUN npm install -g npm@12.2.2
+RUN npm install -g npm@12.2.2 --ignore-scripts
 
 WORKDIR /app
 
 # Copia el archivo de dependencias
 COPY package.json ./
-RUN npm install
+RUN npm install --ignore-scripts
 
 # Copia el código y compila
 COPY . .
