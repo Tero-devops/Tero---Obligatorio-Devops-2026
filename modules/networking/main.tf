@@ -8,14 +8,15 @@ resource "aws_vpc" "tero-vpc" {
   }
 }
 
+#Internet Gateway asociado a la VPC
 resource "aws_internet_gateway" "tero-igw" {
   vpc_id = aws_vpc.tero-vpc.id
-
   tags = {
     Name = "${var.vpc_name}-tero-igw"
   }
 }
 
+#Dos subnets publicas
 resource "aws_subnet" "public" {
   count                   = length(var.public_subnets)
   vpc_id                  = aws_vpc.tero-vpc.id
@@ -32,6 +33,7 @@ resource "aws_subnet" "public" {
   }
 }
 
+#Dos subnets privadas donde se alojaran los PODs
 resource "aws_subnet" "private" {
   count                   = length(var.private_subnets)
   vpc_id                  = aws_vpc.tero-vpc.id
@@ -48,6 +50,7 @@ resource "aws_subnet" "private" {
   }
 }
 
+# Tabla de ruteo asociada a la VPC
 resource "aws_route_table" "public" {
   vpc_id = aws_vpc.tero-vpc.id
 
