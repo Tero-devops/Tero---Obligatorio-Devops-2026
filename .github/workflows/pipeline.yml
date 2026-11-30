@@ -32,7 +32,7 @@ jobs:
             -e GIT_CONFIG_KEY_0=safe.directory \
             -e GIT_CONFIG_VALUE_0=/repo \
             zricethezav/gitleaks:v8.30.1 \
-            git /repo --redact
+            git /repo --redact -v
 
   sonar:
     name: Análisis de calidad (SonarCloud)
