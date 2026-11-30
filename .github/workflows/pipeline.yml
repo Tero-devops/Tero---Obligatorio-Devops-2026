@@ -86,7 +86,7 @@ jobs:
       - name: Iniciar sesión en Amazon ECR
         id: login-ecr
         if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
-        uses: aws-actions/amazon-ecr-login@v2
+        uses: aws-actions/amazon-ecr-login@7290e214a610b32bc0eef81748948b6d466a8783
       
       - name: Publicar imagen en Amazon ECR
         if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
