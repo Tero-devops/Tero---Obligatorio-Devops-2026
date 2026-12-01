@@ -21,7 +21,11 @@ FROM alpine:3.24 AS runtime
 
 # bibliotecas de C++.
 # Node buscaba libstdc++.so.6 y libatomic.so.1
-RUN apk add --no-cache libstdc++ libatomic
+RUN apk add --no-cache --upgrade \
+    libstdc++ \
+    libatomic \
+    libcrypto3 \
+    libssl3
 
 # Crea un grupo y un usuario de sistema para checkout
 RUN addgroup -S appgroup \
