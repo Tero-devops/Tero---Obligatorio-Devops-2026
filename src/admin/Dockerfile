@@ -10,7 +10,10 @@ COPY package.json ./
 RUN npm install --ignore-scripts
 
 # Copia el código y compila
-COPY . .
+# Copia solo los archivos necesarios para Admin
+COPY src/ ./src/
+COPY tsconfig.json ./
+COPY public/ ./public/
 RUN npm run build
 RUN npm prune --omit=dev
 

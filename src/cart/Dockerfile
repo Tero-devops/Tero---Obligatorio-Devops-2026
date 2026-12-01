@@ -17,7 +17,7 @@ WORKDIR /app
 # Copia el entorno con las dependencias desde build
 COPY --from=build /opt/venv /opt/venv
 
-COPY . .
+COPY app/ ./app/
 
 # Hace que se usen Python y Uvicorn del entorno virtual
 ENV PATH="/opt/venv/bin:$PATH"
