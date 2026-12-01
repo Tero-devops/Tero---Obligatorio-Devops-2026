@@ -23,6 +23,16 @@ jobs:
           sudo apt-get update && sudo apt-get install -y git-secrets
           git secrets --register-aws
           git secrets --scan -r
+      
+      - name: Revisar historial con Gitleaks
+        run: |
+          docker run --rm \
+            -v "$PWD:/repo" \
+            -e GIT_CONFIG_COUNT=1 \
+            -e GIT_CONFIG_KEY_0=safe.directory \
+            -e GIT_CONFIG_VALUE_0=/repo \
+            zricethezav/gitleaks:v8.30.1 \
+            git /repo --redact -v --gitleaks-ignore-path /repo/.gitleaksignore
 
   sonar:
     name: Análisis de calidad (SonarCloud)
@@ -37,6 +47,9 @@ jobs:
 
       - name: Análisis SonarCloud
         uses: SonarSource/sonarqube-scan-action@70bad232163b09d998ea0707ee80c0ec80798c16
+        with:
+          args: >
+            -Dsonar.qualitygate.wait=true
         env:
           SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
 
