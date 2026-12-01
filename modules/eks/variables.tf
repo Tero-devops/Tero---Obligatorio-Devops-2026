@@ -17,3 +17,8 @@ variable "subnet_ids" {
   description = "Subnets del cluster y de los nodos"
   type        = list(string)
 }
+
+variable "private_subnet_ids" {
+  description = "Subnets privadas asociadas al perfil de fargate"
+  type        = list(string)
+}
