@@ -22,3 +22,8 @@ variable "private_subnet_ids" {
   description = "Subnets privadas asociadas al perfil de fargate"
   type        = list(string)
 }
+
+variable "node_role_arn" {
+  description = "ARN del rol IAM para los nodos EC2 de EKS"
+  type        = string
+}
