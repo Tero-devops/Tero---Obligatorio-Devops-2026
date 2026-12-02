@@ -17,11 +17,13 @@ spec:
     spec:
       containers:
         - name: ui
-          image: 	905591157646.dkr.ecr.us-east-1.amazonaws.com/ui:latest
+          image: ${UI_IMAGE}
           ports:
             - containerPort: 8080
           env:
             - name: PORT
               value: "8080"
-            # Aquí irán las URLs internas de catalog, cart, checkout y orders
-            # cuando los despliegues (ej. http://catalog:8080)
+            - name: RETAIL_UI_ENDPOINTS_CATALOG
+              value: "http://catalog:8080"
+          # Aquí irán las URLs internas de catalog, cart, checkout y orders
+          # cuando los despliegues (ej. http://catalog:8080)
