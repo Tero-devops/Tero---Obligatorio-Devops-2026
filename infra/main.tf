@@ -16,7 +16,7 @@ module "eks" {
   source             = "../modules/eks"
   kubernetes_version = var.kubernetes_version
   subnet_ids         = module.networking.public_subnet_ids
-  private_subnet_ids = module.networking.public_subnet_ids
+  private_subnet_ids = module.networking.private_subnet_ids
   cluster_role_arn   = data.aws_iam_role.labrole.arn
   cluster_name       = var.cluster_name
   depends_on         = [module.networking]
