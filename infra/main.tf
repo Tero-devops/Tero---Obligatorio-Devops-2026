@@ -1,3 +1,22 @@
+provider "aws" {
+  region = var.aws_region
+}
+
+# El provider de Helm se autentica contra EKS con las mismas credenciales
+# de AWS (rol voclabs del Learner Lab, admin del cluster por ser su creador).
+provider "helm" {
+  kubernetes {
+    host                   = module.eks.cluster_endpoint
+    cluster_ca_certificate = base64decode(module.eks.cluster_ca_certificate)
+
+    exec {
+      api_version = "client.authentication.k8s.io/v1beta1"
+      command     = "aws"
+      args        = ["eks", "get-token", "--cluster-name", module.eks.cluster_name, "--region", var.aws_region]
+    }
+  }
+}
+
 data "aws_iam_role" "labrole" {
   name = "LabRole"
 }
@@ -20,7 +39,6 @@ module "eks" {
   cluster_role_arn   = data.aws_iam_role.labrole.arn
   cluster_name       = var.cluster_name
   depends_on         = [module.networking]
-  node_role_arn      = var.node_role_arn
 }
 
 module "ecr" {
@@ -31,7 +49,7 @@ module "ecr" {
 module "alb_controller" {
   source = "../modules/alb_controller"
 
-  cluster_name = var.cluster_name
+  cluster_name = module.eks.cluster_name
   aws_region   = var.aws_region
   vpc_id       = module.networking.vpc_id
 

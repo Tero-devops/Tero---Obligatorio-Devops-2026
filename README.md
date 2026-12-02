@@ -169,3 +169,42 @@ app/
     ├── ui/             # TypeScript/Express - Frontend
     └── admin/          # TypeScript/Express - Panel de administración
 ```
+
+---
+
+## Despliegue en AWS (EKS 100% Fargate)
+
+La infraestructura (`infra/` + `modules/`) levanta un cluster EKS sin nodos EC2: todos los pods corren en Fargate.
+
+- **Perfil Fargate `tero`**: microservicios (namespace `tero`).
+- **Perfil Fargate `kube-system`**: CoreDNS (addon administrado con `computeType = Fargate`) y AWS Load Balancer Controller.
+- **Rol**: `LabRole` se usa como rol del control plane y como pod execution role de Fargate.
+
+### Credenciales del AWS Load Balancer Controller
+
+En AWS Academy no se pueden crear roles IAM (sin IRSA ni Pod Identity) y Fargate no expone IMDS, así que el controlador toma las credenciales de la sesión del Learner Lab desde el Secret `kube-system/aws-lab-credentials`. El job `deploy-eks` del pipeline lo crea/refresca en cada deploy. Para hacerlo a mano:
+
+```bash
+aws eks update-kubeconfig --name tero-eks --region us-east-1
+eval "$(aws configure export-credentials --format env)"
+kubectl -n kube-system create secret generic aws-lab-credentials \
+  --from-literal=AWS_ACCESS_KEY_ID="$AWS_ACCESS_KEY_ID" \
+  --from-literal=AWS_SECRET_ACCESS_KEY="$AWS_SECRET_ACCESS_KEY" \
+  --from-literal=AWS_SESSION_TOKEN="$AWS_SESSION_TOKEN" \
+  --dry-run=client -o yaml | kubectl apply -f -
+kubectl -n kube-system rollout restart deployment/aws-load-balancer-controller
+```
+
+Cuando la sesión del lab expira, el ALB sigue funcionando, pero el controlador no puede registrar pods nuevos hasta refrescar el Secret.
+
+### Destruir la infraestructura
+
+Borrar primero el Ingress para que el controlador elimine el ALB (si no, el ALB queda huérfano y bloquea el borrado de la VPC). El controlador además deja un security group `k8s-traffic-<cluster>-*` que también bloquea la VPC, así que hay que borrarlo antes del destroy:
+
+```bash
+kubectl delete -f k8s/03-ingress.yaml
+# esperar a que el ALB desaparezca: aws elbv2 describe-load-balancers
+aws ec2 describe-security-groups --filters Name=group-name,Values='k8s-traffic-*' \
+  --query 'SecurityGroups[].GroupId' --output text | xargs -n1 aws ec2 delete-security-group --group-id
+cd infra && terraform destroy
+```
