@@ -1,7 +1,37 @@
-FROM golang:1.27.3-alpine3.24
+FROM golang:1.27.3-alpine3.24 AS builder
+
 WORKDIR /app
-COPY . .
+
+COPY go.mod go.sum ./
+
 RUN go mod download
-RUN go build -o catalog .
+
+COPY main.go ./
+COPY api/ ./api/
+COPY config/ ./config/
+COPY controller/ ./controller/
+COPY httputil/ ./httputil/
+COPY middleware/ ./middleware/
+COPY model/ ./model/
+COPY repository/ ./repository/
+
+RUN CGO_ENABLED=0 go build -o catalog .
+
+FROM alpine:3.24 AS runtime
+
+RUN apk add --no-cache --upgrade \
+    ca-certificates \
+    libcrypto3 \
+    libssl3 \
+    && addgroup -S appgroup \
+    && adduser -S -G appgroup appuser
+
+WORKDIR /app
+
+COPY --from=builder /app/catalog .
+
+USER appuser
+
 EXPOSE 8080
+
 CMD ["./catalog"]

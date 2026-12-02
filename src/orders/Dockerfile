@@ -1,25 +1,30 @@
-
-#Etapa 1: Construcción y Compilación (Builder)
 FROM golang:1.26-alpine AS builder
 
 RUN apk add --no-cache git
 
 WORKDIR /app
 
-COPY . .
+COPY go.mod go.sum ./
+COPY main.go ./
 
 RUN go mod tidy
 
 RUN CGO_ENABLED=0 GOOS=linux go build -a -installsuffix cgo -o orders .
 
-# Etapa 2: Imagen Final de Producción (Ultra liviana)
 FROM alpine:3.24
 
-RUN apk --no-cache add ca-certificates
+RUN apk add --no-cache --upgrade \
+    ca-certificates \
+    libcrypto3 \
+    libssl3 \
+    && addgroup -S appgroup \
+    && adduser -S -G appgroup appuser
 
 WORKDIR /app
 
 COPY --from=builder /app/orders .
+
+USER appuser
 
 EXPOSE 8080
 
