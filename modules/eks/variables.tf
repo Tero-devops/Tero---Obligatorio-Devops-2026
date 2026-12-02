@@ -4,7 +4,7 @@ variable "cluster_name" {
 }
 
 variable "cluster_role_arn" {
-  description = "ARN del IAM role del control plane"
+  description = "ARN del IAM role del control plane y de ejecución de pods Fargate"
   type        = string
 }
 
@@ -14,16 +14,11 @@ variable "kubernetes_version" {
 }
 
 variable "subnet_ids" {
-  description = "Subnets del cluster y de los nodos"
+  description = "Subnets del control plane del cluster"
   type        = list(string)
 }
 
 variable "private_subnet_ids" {
-  description = "Subnets privadas asociadas al perfil de fargate"
+  description = "Subnets privadas asociadas a los perfiles de Fargate"
   type        = list(string)
-}
-
-variable "node_role_arn" {
-  description = "ARN del rol IAM para los nodos EC2 de EKS"
-  type        = string
 }
