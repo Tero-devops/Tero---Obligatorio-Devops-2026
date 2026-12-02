@@ -25,7 +25,10 @@ RUN apk add --no-cache --upgrade \
     libstdc++ \
     libatomic \
     libcrypto3 \
-    libssl3
+    libssl3 \
+    busybox \
+    busybox-binsh \
+    ssl_client
 
 # Crea un grupo y un usuario de sistema para checkout
 RUN addgroup -S appgroup \
