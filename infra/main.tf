@@ -20,9 +20,20 @@ module "eks" {
   cluster_role_arn   = data.aws_iam_role.labrole.arn
   cluster_name       = var.cluster_name
   depends_on         = [module.networking]
+  node_role_arn      = var.node_role_arn
 }
 
 module "ecr" {
   source = "../modules/ecr"
   name   = var.app_name
+}
+
+module "alb_controller" {
+  source = "../modules/alb_controller"
+
+  cluster_name = var.cluster_name
+  aws_region   = var.aws_region
+  vpc_id       = module.networking.vpc_id
+
+  depends_on = [module.eks]
 }

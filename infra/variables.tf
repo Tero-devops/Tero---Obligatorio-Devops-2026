@@ -75,3 +75,8 @@ variable "node_max_size" {
   type        = number
   default     = 3
 }
+
+variable "node_role_arn" {
+  description = "ARN del rol IAM para los nodos EC2 de EKS"
+  type        = string
+}

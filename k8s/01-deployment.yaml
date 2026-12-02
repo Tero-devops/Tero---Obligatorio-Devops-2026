@@ -6,7 +6,7 @@ metadata:
   labels:
     app: ui
 spec:
-  replicas: 1
+  replicas: 1 # cantidad de pods
   selector:
     matchLabels:
       app: ui
