@@ -112,12 +112,12 @@ jobs:
           docker push "$REGISTRY/tero-web-app:$SERVICE-$IMAGE_TAG"
     
   deploy-eks:
-  name: Deploy UI a EKS
-  needs: build-scan-push
-  if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
-  runs-on: ubuntu-latest
-
-  steps:
+    name: Deploy UI a EKS
+    needs: build-scan-push
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+  
+    steps:
     - name: Checkout código
       uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
 
