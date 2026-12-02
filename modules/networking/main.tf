@@ -45,7 +45,7 @@ resource "aws_subnet" "private" {
   # las subnets donde crear el ALB internet-facing.
   tags = {
     Name                                        = "${var.vpc_name}-private-${count.index + 1}"
-    "kubernetes.io/role/elb"                    = "1"
+    "kubernetes.io/role/internal-elb"           = "1"
     "kubernetes.io/cluster/${var.cluster_name}" = "shared"
   }
 }
