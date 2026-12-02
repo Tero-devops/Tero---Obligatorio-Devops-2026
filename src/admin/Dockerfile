@@ -21,7 +21,12 @@ FROM alpine:3.24 AS runtime
 
 WORKDIR /app
 
-RUN apk add --no-cache libstdc++ libatomic ca-certificates \
+RUN apk add --no-cache --upgrade \
+    libstdc++ \
+    libatomic \
+    ca-certificates \
+    libcrypto3 \
+    libssl3 \
     && addgroup -S appgroup \
     && adduser -S -G appgroup appuser
 
