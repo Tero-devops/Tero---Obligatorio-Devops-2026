@@ -33,40 +33,37 @@ resource "aws_eks_fargate_profile" "fargate" {
   ]
 }
 
-# Configuración de metadatos del nodo EC2.
-# La demo usa IMDS para que el controlador obtenga credenciales.
-resource "aws_launch_template" "controller" {
-  name_prefix = "${var.cluster_name}-controller-"
+# Perfil de Fargate para los componentes del sistema (CoreDNS y ALB Controller).
+# Sin nodos EC2, todo lo que corre en kube-system tiene que ir a Fargate.
+resource "aws_eks_fargate_profile" "kube_system" {
+  cluster_name           = aws_eks_cluster.eks-cluster.name
+  fargate_profile_name   = "${var.cluster_name}-kube-system"
+  pod_execution_role_arn = var.cluster_role_arn
+  subnet_ids             = var.private_subnet_ids
 
-  metadata_options {
-    http_endpoint               = "enabled"
-    http_tokens                 = "required"
-    http_put_response_hop_limit = 2
+  selector {
+    namespace = "kube-system"
   }
+
+  tags = {
+    Name = "${var.cluster_name}-kube-system"
+  }
+
+  # EKS no permite crear/borrar dos perfiles de Fargate en paralelo
+  depends_on = [aws_eks_fargate_profile.fargate]
 }
 
-# Nodo EC2 para componentes como el ALB Controller.
-resource "aws_eks_node_group" "controller" {
-  cluster_name    = aws_eks_cluster.eks-cluster.name
-  node_group_name = "${var.cluster_name}-controller"
-  node_role_arn   = var.node_role_arn
-  subnet_ids      = var.subnet_ids
+# CoreDNS como addon administrado, configurado para correr en Fargate
+# (por defecto queda anotado para EC2 y sus pods quedan en Pending).
+resource "aws_eks_addon" "coredns" {
+  cluster_name                = aws_eks_cluster.eks-cluster.name
+  addon_name                  = "coredns"
+  resolve_conflicts_on_create = "OVERWRITE"
+  resolve_conflicts_on_update = "OVERWRITE"
 
-  instance_types = ["t3.medium"]
+  configuration_values = jsonencode({
+    computeType = "Fargate"
+  })
 
-  scaling_config {
-    desired_size = 1
-    min_size     = 1
-    max_size     = 1
-  }
-
-  # Usaremos esta etiqueta al instalar el controlador.
-  labels = {
-    workload = "controller"
-  }
-
-  launch_template {
-    id      = aws_launch_template.controller.id
-    version = aws_launch_template.controller.latest_version
-  }
+  depends_on = [aws_eks_fargate_profile.kube_system]
 }

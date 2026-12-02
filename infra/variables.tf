@@ -46,37 +46,3 @@ variable "kubernetes_version" {
   type        = string
   default     = "1.35"
 }
-
-variable "node_group_name" {
-  description = "El nombre del managed node group"
-  type        = string
-}
-
-variable "node_instance_types" {
-  description = "Tipos de instancia de los nodos"
-  type        = list(string)
-  default     = ["t3.small"]
-}
-
-variable "node_desired_size" {
-  description = "Cantidad deseada de nodos"
-  type        = number
-  default     = 2
-}
-
-variable "node_min_size" {
-  description = "Cantidad mínima de nodos"
-  type        = number
-  default     = 1
-}
-
-variable "node_max_size" {
-  description = "Cantidad máxima de nodos"
-  type        = number
-  default     = 3
-}
-
-variable "node_role_arn" {
-  description = "ARN del rol IAM para los nodos EC2 de EKS"
-  type        = string
-}
