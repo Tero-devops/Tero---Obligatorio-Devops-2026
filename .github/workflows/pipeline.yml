@@ -129,17 +129,33 @@ jobs:
         aws-session-token: ${{ secrets.AWS_SESSION_TOKEN }}
         aws-region: ${{ vars.AWS_REGION }}
 
+    - name: Iniciar sesión en Amazon ECR
+      id: login-ecr
+      uses: aws-actions/amazon-ecr-login@7290e214a610b32bc0eef81748948b6d466a8783
+
     - name: Instalar kubectl
       uses: azure/setup-kubectl@bda439f5f36b99b262ebdcd3613869bddb064c8e
 
     - name: Actualizar kubeconfig para tero-eks
       run: aws eks update-kubeconfig --name tero-eks --region ${{ vars.AWS_REGION }}
 
+    # En Fargate no hay IMDS ni IRSA en AWS Academy: el ALB Controller usa las
+    # credenciales de la sesión del Learner Lab. Se refrescan en cada deploy.
+    - name: Refrescar credenciales del ALB Controller
+      run: |
+        kubectl -n kube-system create secret generic aws-lab-credentials \
+          --from-literal=AWS_ACCESS_KEY_ID="$AWS_ACCESS_KEY_ID" \
+          --from-literal=AWS_SECRET_ACCESS_KEY="$AWS_SECRET_ACCESS_KEY" \
+          --from-literal=AWS_SESSION_TOKEN="$AWS_SESSION_TOKEN" \
+          --dry-run=client -o yaml | kubectl apply -f -
+        kubectl -n kube-system rollout restart deployment/aws-load-balancer-controller
+        kubectl -n kube-system rollout status deployment/aws-load-balancer-controller --timeout=300s
+
     - name: Aplicar manifiestos y actualizar imagen de ui
       env:
-        REGISTRY: 905591157646.dkr.ecr.us-east-1.amazonaws.com
-        IMAGE_TAG: ${{ github.sha }}
+        IMAGE: ${{ steps.login-ecr.outputs.registry }}/tero-web-app:ui-${{ github.sha }}
       run: |
-        kubectl apply -f k8s/
-        kubectl set image deployment/ui ui="$REGISTRY/tero-web-app:ui-$IMAGE_TAG" -n tero
-        kubectl rollout status deployment/ui -n tero --timeout=180s      
+        kubectl apply -f k8s/00-namespace.yaml
+        sed "s|image: .*|image: $IMAGE|" k8s/01-deployment.yaml | kubectl apply -f -
+        kubectl apply -f k8s/02-service.yaml -f k8s/03-ingress.yaml
+        kubectl rollout status deployment/ui -n tero --timeout=300s
