@@ -23,6 +23,9 @@ RUN apk add --no-cache --upgrade \
     ca-certificates \
     libcrypto3 \
     libssl3 \
+    busybox \
+    busybox-binsh \
+    ssl_client \
     && addgroup -S appgroup \
     && adduser -S -G appgroup appuser
 
