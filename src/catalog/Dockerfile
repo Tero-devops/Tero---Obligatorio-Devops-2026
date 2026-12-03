@@ -1,5 +1,7 @@
 FROM golang:1.27.3-alpine3.24 AS builder
 
+# Herramientas necesarias para compilar SQLite con CGO
+RUN apk add --no-cache gcc musl-dev
 WORKDIR /app
 
 COPY go.mod go.sum ./
@@ -15,7 +17,7 @@ COPY middleware/ ./middleware/
 COPY model/ ./model/
 COPY repository/ ./repository/
 
-RUN CGO_ENABLED=0 go build -o catalog .
+RUN CGO_ENABLED=1 go build -o catalog .
 
 FROM alpine:3.24 AS runtime
 

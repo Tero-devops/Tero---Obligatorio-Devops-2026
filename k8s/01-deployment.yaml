@@ -6,6 +6,7 @@ metadata:
   labels:
     app: ui
 spec:
+  automountServiceAccountToken: false
   replicas: 1 # cantidad de pods
   selector:
     matchLabels:
