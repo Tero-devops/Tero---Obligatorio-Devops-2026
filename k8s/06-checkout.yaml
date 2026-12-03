@@ -1,0 +1,51 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: checkout
+  namespace: tero
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: checkout
+  template:
+    metadata:
+      labels:
+        app: checkout
+    spec:
+      automountServiceAccountToken: false
+      containers:
+        - name: checkout
+          image: ${CHECKOUT_IMAGE}
+          ports:
+            - containerPort: 8080
+          env:
+            - name: PORT
+              value: "8080"
+            - name: RETAIL_CHECKOUT_PERSISTENCE_PROVIDER
+              value: "redis"
+            - name: RETAIL_CHECKOUT_PERSISTENCE_REDIS_URL
+              value: "redis://redis:6379"
+            - name: RETAIL_CHECKOUT_ENDPOINTS_ORDERS
+              value: "http://orders:8080"
+          resources:
+            requests:
+              cpu: "250m"
+              memory: "512Mi"
+            limits:
+              cpu: "250m"
+              memory: "512Mi"
+
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: checkout
+  namespace: tero
+spec:
+  type: ClusterIP
+  selector:
+    app: checkout
+  ports:
+    - port: 8080
+      targetPort: 8080

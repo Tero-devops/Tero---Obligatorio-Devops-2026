@@ -21,9 +21,12 @@ spec:
           ports:
             - containerPort: 8080
           env:
-            - name: PORT
-              value: "8080"
-            - name: RETAIL_UI_ENDPOINTS_CATALOG
-              value: "http://catalog:8080"
+            env:
+              - name: PORT
+                value: "8080"
+              - name: RETAIL_UI_ENDPOINTS_CATALOG
+                value: "http://catalog:8080"
+              - name: RETAIL_UI_ENDPOINTS_CHECKOUT
+                value: "http://checkout:8080"
           # Aquí irán las URLs internas de catalog, cart, checkout y orders
           # cuando los despliegues (ej. http://catalog:8080)
