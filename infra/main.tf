@@ -55,10 +55,6 @@ module "alb_controller" {
   depends_on = [module.eks]
 }
 
-module "efs" {
-  source = "../modules/efs"
-}
-
 data "aws_eks_cluster" "rds_client" {
   name = module.eks.cluster_name
 }
@@ -69,5 +65,5 @@ module "rds" {
   vpc_id                   = module.networking.vpc_id
   private_subnet_ids       = module.networking.private_subnet_ids
   client_security_group_id = data.aws_eks_cluster.rds_client.vpc_config[0].cluster_security_group_id
-  
+
 }
