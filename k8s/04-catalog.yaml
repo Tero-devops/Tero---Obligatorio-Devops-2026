@@ -23,8 +23,31 @@ spec:
           env:
             - name: PORT
               value: "8080"
+              
             - name: RETAIL_CATALOG_PERSISTENCE_PROVIDER
-              value: "in-memory"
+              value: "postgres"
+
+            # Dirección de RDS.
+            - name: RETAIL_CATALOG_PERSISTENCE_ENDPOINT
+              valueFrom:
+                configMapKeyRef:
+                  name: catalog-db-config
+                  key: endpoint
+
+            - name: RETAIL_CATALOG_PERSISTENCE_DB_NAME
+              value: "catalogdb"
+
+            - name: RETAIL_CATALOG_PERSISTENCE_USER
+              valueFrom:
+                secretKeyRef:
+                  name: catalog-db-credentials
+                  key: username
+
+            - name: RETAIL_CATALOG_PERSISTENCE_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: catalog-db-credentials
+                  key: password
 
 ---
 apiVersion: v1
