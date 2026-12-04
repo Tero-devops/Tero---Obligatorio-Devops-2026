@@ -57,6 +57,8 @@ module "alb_controller" {
 
 data "aws_eks_cluster" "rds_client" {
   name = module.eks.cluster_name
+  # Espera a que el módulo EKS termine de crear el clúster.
+  depends_on = [module.eks]
 }
 
 module "rds" {
