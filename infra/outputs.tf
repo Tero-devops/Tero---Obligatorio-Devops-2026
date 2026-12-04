@@ -7,3 +7,8 @@ output "cluster_name" {
   description = "Nombre del cluster EKS"
   value       = module.eks.cluster_name
 }
+
+output "postgres_endpoint" {
+  description = "Endpoint de RDS PostgreSQL"
+  value       = module.rds.endpoint
+}

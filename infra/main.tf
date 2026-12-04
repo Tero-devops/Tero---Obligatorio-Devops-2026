@@ -47,11 +47,27 @@ module "ecr" {
 }
 
 module "alb_controller" {
-  source = "../modules/alb_controller"
-
+  source       = "../modules/alb_controller"
   cluster_name = module.eks.cluster_name
   aws_region   = var.aws_region
   vpc_id       = module.networking.vpc_id
 
   depends_on = [module.eks]
+}
+
+module "efs" {
+  source = "../modules/efs"
+}
+
+data "aws_eks_cluster" "rds_client" {
+  name = module.eks.cluster_name
+}
+
+module "rds" {
+  name                     = "tero-postgres-dev"
+  source                   = "../modules/rds"
+  vpc_id                   = module.networking.vpc_id
+  private_subnet_ids       = module.networking.private_subnet_ids
+  client_security_group_id = data.aws_eks_cluster.rds_client.vpc_config[0].cluster_security_group_id
+  
 }
