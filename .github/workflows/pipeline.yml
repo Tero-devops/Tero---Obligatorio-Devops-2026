@@ -160,86 +160,48 @@ jobs:
             deployment/aws-load-balancer-controller \
             --timeout=300s
 
-      # El namespace debe existir antes de crear el ConfigMap y el Secret.
       - name: Crear namespace de Tero
         run: |
           kubectl apply -f k8s/00-namespace.yaml
 
-      - name: Configurar conexión de Catalog a RDS
+      - name: Configurar base de datos de Catalog (ConfigMap y Secret)
         env:
           RDS_IDENTIFIER: ${{ vars.RDS_IDENTIFIER }}
+        run: ./.github/scripts/setup-catalog-db.sh
+      
+      - name: Configurar base de datos de Cart
+        env:
+          RDS_IDENTIFIER: ${{ vars.RDS_IDENTIFIER }}
+        run: ./.github/scripts/setup-cart-db.sh
+      
+      - name: Inicializar bases de datos en RDS
         shell: bash
         run: |
           set -euo pipefail
 
-          if [ -z "$RDS_IDENTIFIER" ]; then
-            echo "Falta configurar la variable RDS_IDENTIFIER en GitHub."
+          # Eliminar el Job de un despliegue anterior.
+          kubectl delete job init-rds-db -n tero \
+            --ignore-not-found=true --wait=true
+
+          kubectl apply -f k8s/00-init-db-job.yaml
+          
+          if ! kubectl wait -n tero \
+            --for=condition=complete \
+            job/init-rds-db \
+            --timeout=600s; then
+
+            echo "ERROR: Database initialization failed"
+
+            kubectl describe job init-rds-db -n tero || true
+            kubectl describe pods -n tero -l job-name=init-rds-db || true
+            kubectl logs -n tero -l job-name=init-rds-db \
+              --all-containers=true --tail=-1 || true
+
             exit 1
           fi
-
-          # Consultamos la dirección y el puerto de la instancia RDS.
-          RDS_HOST=$(aws rds describe-db-instances \
-            --db-instance-identifier "$RDS_IDENTIFIER" \
-            --query 'DBInstances[0].Endpoint.Address' \
-            --output text)
-
-          RDS_PORT=$(aws rds describe-db-instances \
-            --db-instance-identifier "$RDS_IDENTIFIER" \
-            --query 'DBInstances[0].Endpoint.Port' \
-            --output text)
-
-          if [ -z "$RDS_HOST" ] || [ "$RDS_HOST" = "None" ] || \
-             [ -z "$RDS_PORT" ] || [ "$RDS_PORT" = "None" ]; then
-            echo "RDS todavía no tiene un endpoint disponible."
-            exit 1
-          fi
-
-          # Catalog leerá este endpoint desde el ConfigMap.
-          kubectl -n tero create configmap catalog-db-config \
-            --from-literal=endpoint="$RDS_HOST:$RDS_PORT" \
-            --dry-run=client -o yaml | kubectl apply -f -
-
-      - name: Crear Secret de Catalog desde AWS Secrets Manager
-        env:
-          RDS_IDENTIFIER: ${{ vars.RDS_IDENTIFIER }}
-        shell: bash
-        run: |
-          set -euo pipefail
-
-          # Buscamos el secreto cuya contraseña administra RDS.
-          SECRET_ARN=$(aws rds describe-db-instances \
-            --db-instance-identifier "$RDS_IDENTIFIER" \
-            --query 'DBInstances[0].MasterUserSecret.SecretArn' \
-            --output text)
-
-          if [ -z "$SECRET_ARN" ] || [ "$SECRET_ARN" = "None" ]; then
-            echo "RDS no tiene un secreto administrado disponible."
-            exit 1
-          fi
-
-          # Guardamos los valores en archivos temporales privados.
-          umask 077
-          DIR_SECRETO=$(mktemp -d)
-          trap 'rm -rf "$DIR_SECRETO"' EXIT
-
-          aws secretsmanager get-secret-value \
-            --secret-id "$SECRET_ARN" \
-            --query SecretString \
-            --output text > "$DIR_SECRETO/credenciales.json"
-
-          jq -erj '.username | select(type == "string" and length > 0)' \
-            "$DIR_SECRETO/credenciales.json" \
-            > "$DIR_SECRETO/username"
-
-          jq -erj '.password | select(type == "string" and length > 0)' \
-            "$DIR_SECRETO/credenciales.json" \
-            > "$DIR_SECRETO/password"
-
-          # Creamos o actualizamos el Secret de Kubernetes.
-          kubectl -n tero create secret generic catalog-db-credentials \
-            --from-file=username="$DIR_SECRETO/username" \
-            --from-file=password="$DIR_SECRETO/password" \
-            --dry-run=client -o yaml | kubectl apply -f -
+          
+          # Mostrar resultado de la inicialización.
+          kubectl logs job/init-rds-db -n tero
 
       - name: Configurar DB y Secret de autenticación de Admin
         env:
@@ -257,6 +219,7 @@ jobs:
           UI_IMAGE: ${{ steps.login-ecr.outputs.registry }}/tero-web-app:ui-${{ github.sha }}
           CATALOG_IMAGE: ${{ steps.login-ecr.outputs.registry }}/tero-web-app:catalog-${{ github.sha }}
           CHECKOUT_IMAGE: ${{ steps.login-ecr.outputs.registry }}/tero-web-app:checkout-${{ github.sha }}
+          CART_IMAGE: ${{ steps.login-ecr.outputs.registry }}/tero-web-app:cart-${{ github.sha }}
           ADMIN_IMAGE: ${{ steps.login-ecr.outputs.registry }}/tero-web-app:admin-${{ github.sha }}
         shell: bash
         run: |
@@ -280,16 +243,20 @@ jobs:
           sed "s|image: .*|image: $CHECKOUT_IMAGE|" \
             k8s/06-checkout.yaml | kubectl apply -f -
 
+          # Cart
+          sed "s|image: .*|image: $CART_IMAGE|" \
+            k8s/07-cart.yaml | kubectl apply -f -
+          
           # Admin
           sed "s|image: .*|image: $ADMIN_IMAGE|" \
           k8s/09-admin.yaml | kubectl apply -f -
-
-          # Reiniciamos Catalog para que tome las credenciales actuales,
-          # incluso si su imagen no cambió.
+          
           kubectl rollout restart deployment/catalog -n tero
+          kubectl rollout restart deployment/cart -n tero
 
           # Verificamos los despliegues.
           kubectl rollout status deployment/ui -n tero --timeout=300s
           kubectl rollout status deployment/catalog -n tero --timeout=300s
           kubectl rollout status deployment/checkout -n tero --timeout=300s
+          kubectl rollout status deployment/cart -n tero --timeout=300s
           kubectl rollout status deployment/admin -n tero --timeout=300s

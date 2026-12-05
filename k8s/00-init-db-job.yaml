@@ -1,0 +1,47 @@
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: init-rds-db
+  namespace: tero
+spec:
+  ttlSecondsAfterFinished: 86400
+  backoffLimit: 2
+  activeDeadlineSeconds: 600
+  template:
+    spec:
+      restartPolicy: Never
+      automountServiceAccountToken: false
+      containers:
+        - name: psql-init
+          image: postgres:16-alpine
+          command:
+            - sh
+            - -c
+            - |
+              psql "host=$PGHOST port=5432 dbname=postgres user=$PGUSER sslmode=require" \
+                -v ON_ERROR_STOP=1 \
+                -v db_user="$PGUSER" \
+                -f /scripts/init-db.sql
+          env:
+            - name: PGHOST
+              valueFrom:
+                configMapKeyRef:
+                  name: cart-db-config
+                  key: host
+            - name: PGUSER
+              valueFrom:
+                secretKeyRef:
+                  name: rds-db-secret
+                  key: username
+            - name: PGPASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: rds-db-secret
+                  key: password
+          volumeMounts:
+            - name: init-script
+              mountPath: /scripts
+      volumes:
+        - name: init-script
+          configMap:
+            name: init-db-script
