@@ -203,6 +203,7 @@ Borrar primero el Ingress para que el controlador elimine el ALB (si no, el ALB 
 
 ```bash
 kubectl delete -f k8s/03-ingress.yaml
+# kubectl delete ingress ui-ingress -n tero
 # esperar a que el ALB desaparezca: aws elbv2 describe-load-balancers
 aws ec2 describe-security-groups --filters Name=group-name,Values='k8s-traffic-*' \
   --query 'SecurityGroups[].GroupId' --output text | xargs -n1 aws ec2 delete-security-group --group-id
