@@ -167,12 +167,16 @@ jobs:
       - name: Configurar base de datos de Catalog (ConfigMap y Secret)
         env:
           RDS_IDENTIFIER: ${{ vars.RDS_IDENTIFIER }}
-        run: ./.github/scripts/setup-catalog-db.sh
+        run: | 
+         chmod +x .github/scripts/setup-catalog-db.sh
+         ./.github/scripts/setup-catalog-db.sh
       
       - name: Configurar base de datos de Cart
         env:
           RDS_IDENTIFIER: ${{ vars.RDS_IDENTIFIER }}
-        run: ./.github/scripts/setup-cart-db.sh
+        run: |
+          chmod +x .github/scripts/setup-cart-db.sh
+          ./.github/scripts/setup-cart-db.sh
       
       - name: Inicializar bases de datos en RDS
         shell: bash
