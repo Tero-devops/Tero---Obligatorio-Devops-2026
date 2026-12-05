@@ -203,12 +203,24 @@ jobs:
           # Mostrar resultado de la inicialización.
           kubectl logs job/init-rds-db -n tero
 
+      - name: Configurar DB y Secret de autenticación de Admin
+        env:
+          RDS_IDENTIFIER: ${{ vars.RDS_IDENTIFIER }}
+          ADMIN_USERNAME: ${{ secrets.ADMIN_USERNAME }}
+          ADMIN_PASSWORD: ${{ secrets.ADMIN_PASSWORD }}
+          ADMIN_JWT_SECRET: ${{ secrets.ADMIN_JWT_SECRET }}
+        shell: bash
+        run: |
+          chmod +x .github/scripts/admin-db.sh
+          ./.github/scripts/admin-db.sh       
+
       - name: Aplicar manifiestos de Tero
         env:
           UI_IMAGE: ${{ steps.login-ecr.outputs.registry }}/tero-web-app:ui-${{ github.sha }}
           CATALOG_IMAGE: ${{ steps.login-ecr.outputs.registry }}/tero-web-app:catalog-${{ github.sha }}
           CHECKOUT_IMAGE: ${{ steps.login-ecr.outputs.registry }}/tero-web-app:checkout-${{ github.sha }}
           CART_IMAGE: ${{ steps.login-ecr.outputs.registry }}/tero-web-app:cart-${{ github.sha }}
+          ADMIN_IMAGE: ${{ steps.login-ecr.outputs.registry }}/tero-web-app:admin-${{ github.sha }}
         shell: bash
         run: |
           set -euo pipefail
@@ -234,9 +246,11 @@ jobs:
           # Cart
           sed "s|image: .*|image: $CART_IMAGE|" \
             k8s/07-cart.yaml | kubectl apply -f -
-
-          # Reiniciamos Catalog y Cart para que tomen la configuración actual de RDS,
-          # incluso si sus imágenes no cambiaron.
+          
+          # Admin
+          sed "s|image: .*|image: $ADMIN_IMAGE|" \
+          k8s/09-admin.yaml | kubectl apply -f -
+          
           kubectl rollout restart deployment/catalog -n tero
           kubectl rollout restart deployment/cart -n tero
 
@@ -245,3 +259,4 @@ jobs:
           kubectl rollout status deployment/catalog -n tero --timeout=300s
           kubectl rollout status deployment/checkout -n tero --timeout=300s
           kubectl rollout status deployment/cart -n tero --timeout=300s
+          kubectl rollout status deployment/admin -n tero --timeout=300s
