@@ -148,6 +148,7 @@ func buildDSN() string {
 		getEnv("RETAIL_ORDERS_PERSISTENCE_USERNAME", "retail_user"),
 		os.Getenv("RETAIL_ORDERS_PERSISTENCE_PASSWORD"),
 		getEnv("RETAIL_ORDERS_PERSISTENCE_NAME", "orders"),
+		getEnv("RETAIL_ORDERS_PERSISTENCE_SSLMODE", "disable"),
 	)
 }
 
