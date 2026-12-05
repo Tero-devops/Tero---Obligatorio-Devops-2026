@@ -221,6 +221,7 @@ jobs:
           CHECKOUT_IMAGE: ${{ steps.login-ecr.outputs.registry }}/tero-web-app:checkout-${{ github.sha }}
           CART_IMAGE: ${{ steps.login-ecr.outputs.registry }}/tero-web-app:cart-${{ github.sha }}
           ADMIN_IMAGE: ${{ steps.login-ecr.outputs.registry }}/tero-web-app:admin-${{ github.sha }}
+          ORDERS_IMAGE: ${{ steps.login-ecr.outputs.registry }}/tero-web-app:orders-${{ github.sha }}
         shell: bash
         run: |
           set -euo pipefail
@@ -235,9 +236,18 @@ jobs:
           sed "s|image: .*|image: $CATALOG_IMAGE|" \
             k8s/04-catalog.yaml | kubectl apply -f -
 
+
+
           # Redis
           kubectl apply -f k8s/05-redis.yaml
           kubectl rollout status deployment/redis -n tero --timeout=300s
+
+          # Orders
+          sed "s|image: .*|image: $ORDERS_IMAGE|" \
+          k8s/08-orders.yaml | kubectl apply -f -
+
+          kubectl rollout status deployment/orders \
+          -n tero --timeout=300s
 
           # Checkout
           sed "s|image: .*|image: $CHECKOUT_IMAGE|" \
