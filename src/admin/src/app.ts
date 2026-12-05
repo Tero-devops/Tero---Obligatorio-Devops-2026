@@ -4,6 +4,7 @@ import jwt from 'jsonwebtoken';
 import { Pool } from 'pg';
 import crypto from 'crypto';
 import path from 'path';
+import fs from 'fs';
 
 const app = express();
 app.use(express.json());
@@ -16,9 +17,19 @@ const DB_HOST      = process.env.DB_HOST             || 'db';
 const DB_PORT      = parseInt(process.env.DB_PORT    || '5432');
 const DB_USER      = process.env.DB_USER             || 'retail_user';
 const DB_PASS      = process.env.DB_PASSWORD;
+const caPath = process.env.NODE_EXTRA_CA_CERTS || '/etc/rds-certs/rds-ca.pem';
+const sslMode = process.env.PGSSLMODE || 'disable';
 
-const catalogDb = new Pool({ host: DB_HOST, port: DB_PORT, database: 'catalogdb', user: DB_USER, password: DB_PASS });
-const ordersDb  = new Pool({ host: DB_HOST, port: DB_PORT, database: 'orders',    user: DB_USER, password: DB_PASS });
+const sslConfig =
+  sslMode === 'disable'
+    ? false
+    : {
+        rejectUnauthorized: sslMode !== 'no-verify',
+        ...(fs.existsSync(caPath) ? { ca: fs.readFileSync(caPath, 'utf8') } : {}),
+      };
+
+const catalogDb = new Pool({ host: DB_HOST, port: DB_PORT, database: 'catalogdb', user: DB_USER, password: DB_PASS, ssl: sslConfig });
+const ordersDb  = new Pool({ host: DB_HOST, port: DB_PORT, database: 'orders',    user: DB_USER, password: DB_PASS, ssl: sslConfig });
 
 // ── Auth middleware ────────────────────────────────────────────────────────
 
