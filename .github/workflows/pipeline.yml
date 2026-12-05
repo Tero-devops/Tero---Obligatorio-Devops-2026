@@ -167,21 +167,25 @@ jobs:
       - name: Configurar base de datos de Catalog (ConfigMap y Secret)
         env:
           RDS_IDENTIFIER: ${{ vars.RDS_IDENTIFIER }}
-        run: | 
-         chmod +x .github/scripts/setup-catalog-db.sh
-         ./.github/scripts/setup-catalog-db.sh
-      
+        run: |
+          chmod +x .github/scripts/setup-catalog-db.sh
+          ./.github/scripts/setup-catalog-db.sh
+
       - name: Configurar base de datos de Cart
         env:
           RDS_IDENTIFIER: ${{ vars.RDS_IDENTIFIER }}
         run: |
           chmod +x .github/scripts/setup-cart-db.sh
           ./.github/scripts/setup-cart-db.sh
-      
+
       - name: Inicializar bases de datos en RDS
+        env:
+          RDS_IDENTIFIER: ${{ vars.RDS_IDENTIFIER }}
         shell: bash
         run: |
           set -euo pipefail
+
+          DB_INSTANCE_ID="${RDS_IDENTIFIER:-tero-postgres-dev}"
 
           # Crear ConfigMap con el script SQL.
           kubectl create configmap init-db-script \
@@ -193,23 +197,24 @@ jobs:
           kubectl delete job init-rds-db -n tero \
             --ignore-not-found=true --wait=true
 
+          # Obtener endpoint y puerto de RDS y crear rds-db-config.
           RDS_HOST=$(aws rds describe-db-instances \
-          --region "${AWS_REGION:-us-east-1}" \
-          --db-instance-identifier "$RDS_IDENTIFIER" \
-          --query 'DBInstances[0].Endpoint.Address' \
-          --output text)
+            --region "${AWS_REGION:-us-east-1}" \
+            --db-instance-identifier "$DB_INSTANCE_ID" \
+            --query 'DBInstances[0].Endpoint.Address' \
+            --output text)
 
           RDS_PORT=$(aws rds describe-db-instances \
-          --region "${AWS_REGION:-us-east-1}" \
-          --db-instance-identifier "$RDS_IDENTIFIER" \
-          --query 'DBInstances[0].Endpoint.Port' \
-          --output text)
+            --region "${AWS_REGION:-us-east-1}" \
+            --db-instance-identifier "$DB_INSTANCE_ID" \
+            --query 'DBInstances[0].Endpoint.Port' \
+            --output text)
 
           kubectl create configmap rds-db-config \
-          -n tero \
-          --from-literal=host="$RDS_HOST" \
-          --from-literal=port="$RDS_PORT" \
-          --dry-run=client -o yaml | kubectl apply -f -
+            -n tero \
+            --from-literal=host="$RDS_HOST" \
+            --from-literal=port="$RDS_PORT" \
+            --dry-run=client -o yaml | kubectl apply -f -
 
           # Ejecutar el Job de inicialización.
           kubectl apply -f k8s/00-init-db-job.yaml
@@ -242,7 +247,7 @@ jobs:
         shell: bash
         run: |
           chmod +x .github/scripts/admin-db.sh
-          ./.github/scripts/admin-db.sh       
+          ./.github/scripts/admin-db.sh
 
       - name: Aplicar manifiestos de Tero
         env:
@@ -266,18 +271,16 @@ jobs:
           sed "s|image: .*|image: $CATALOG_IMAGE|" \
             k8s/04-catalog.yaml | kubectl apply -f -
 
-
-
           # Redis
           kubectl apply -f k8s/05-redis.yaml
           kubectl rollout status deployment/redis -n tero --timeout=300s
 
           # Orders
           sed "s|image: .*|image: $ORDERS_IMAGE|" \
-          k8s/08-orders.yaml | kubectl apply -f -
+            k8s/08-orders.yaml | kubectl apply -f -
 
           kubectl rollout status deployment/orders \
-          -n tero --timeout=300s
+            -n tero --timeout=300s
 
           # Checkout
           sed "s|image: .*|image: $CHECKOUT_IMAGE|" \
@@ -286,11 +289,11 @@ jobs:
           # Cart
           sed "s|image: .*|image: $CART_IMAGE|" \
             k8s/07-cart.yaml | kubectl apply -f -
-          
+
           # Admin
           sed "s|image: .*|image: $ADMIN_IMAGE|" \
-          k8s/09-admin.yaml | kubectl apply -f -
-          
+            k8s/09-admin.yaml | kubectl apply -f -
+
           kubectl rollout restart deployment/catalog -n tero
           kubectl rollout restart deployment/cart -n tero
 
