@@ -87,19 +87,15 @@ jobs:
           vuln-type: 'os,library'
           severity: 'CRITICAL,HIGH'
 
-      - name: Configurar credenciales de AWS
+      - name: Configurar AWS e iniciar sesión en ECR
+        id: login-ecr
         if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
-        uses: aws-actions/configure-aws-credentials@45666896f5d8e0f10ae255413f3a4cdd03bdc8f5
+        uses: ./.github/actions/aws-ecr-login
         with:
           aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
           aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
           aws-session-token: ${{ secrets.AWS_SESSION_TOKEN }}
           aws-region: ${{ vars.AWS_REGION }}
-
-      - name: Iniciar sesión en Amazon ECR
-        id: login-ecr
-        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
-        uses: aws-actions/amazon-ecr-login@7290e214a610b32bc0eef81748948b6d466a8783
       
       - name: Publicar imagen en Amazon ECR
         if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
@@ -121,17 +117,14 @@ jobs:
       - name: Checkout código
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
 
-      - name: Configurar credenciales de AWS
-        uses: aws-actions/configure-aws-credentials@45666896f5d8e0f10ae255413f3a4cdd03bdc8f5
+      - name: Configurar AWS e iniciar sesión en ECR
+        id: login-ecr
+        uses: ./.github/actions/aws-ecr-login
         with:
           aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
           aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
           aws-session-token: ${{ secrets.AWS_SESSION_TOKEN }}
           aws-region: ${{ vars.AWS_REGION }}
-
-      - name: Iniciar sesión en Amazon ECR
-        id: login-ecr
-        uses: aws-actions/amazon-ecr-login@7290e214a610b32bc0eef81748948b6d466a8783
 
       - name: Instalar kubectl
         uses: azure/setup-kubectl@bda439f5f36b99b262ebdcd3613869bddb064c8e
@@ -147,18 +140,8 @@ jobs:
       # Credenciales temporales del laboratorio para el ALB Controller.
       - name: Refrescar credenciales del ALB Controller
         run: |
-          kubectl -n kube-system create secret generic aws-lab-credentials \
-            --from-literal=AWS_ACCESS_KEY_ID="$AWS_ACCESS_KEY_ID" \
-            --from-literal=AWS_SECRET_ACCESS_KEY="$AWS_SECRET_ACCESS_KEY" \
-            --from-literal=AWS_SESSION_TOKEN="$AWS_SESSION_TOKEN" \
-            --dry-run=client -o yaml | kubectl apply -f -
-
-          kubectl -n kube-system rollout restart \
-            deployment/aws-load-balancer-controller
-
-          kubectl -n kube-system rollout status \
-            deployment/aws-load-balancer-controller \
-            --timeout=300s
+          chmod +x .github/scripts/refresh-alb.sh
+          ./.github/scripts/refresh-alb.sh
 
       - name: Crear namespace de Tero
         run: |
@@ -207,50 +190,5 @@ jobs:
           ORDERS_IMAGE: ${{ steps.login-ecr.outputs.registry }}/tero-web-app:orders-${{ github.sha }}
         shell: bash
         run: |
-          set -euo pipefail
-
-          # UI
-          sed "s|image: .*|image: $UI_IMAGE|" \
-            k8s/01-deployment.yaml | kubectl apply -f -
-
-          kubectl apply -f k8s/02-service.yaml -f k8s/03-ingress.yaml
-
-          # Catalog
-          sed "s|image: .*|image: $CATALOG_IMAGE|" \
-            k8s/04-catalog.yaml | kubectl apply -f -
-
-          # Redis
-          kubectl apply -f k8s/05-redis.yaml
-          kubectl rollout status deployment/redis -n tero --timeout=300s
-
-          # Orders
-          sed "s|image: .*|image: $ORDERS_IMAGE|" \
-            k8s/08-orders.yaml | kubectl apply -f -
-
-          kubectl rollout status deployment/orders \
-            -n tero --timeout=300s
-
-          # Checkout
-          sed "s|image: .*|image: $CHECKOUT_IMAGE|" \
-            k8s/06-checkout.yaml | kubectl apply -f -
-
-          # Cart
-          sed "s|image: .*|image: $CART_IMAGE|" \
-            k8s/07-cart.yaml | kubectl apply -f -
-
-          # Admin
-          sed "s|image: .*|image: $ADMIN_IMAGE|" \
-            k8s/09-admin.yaml | kubectl apply -f -
-
-          kubectl rollout restart deployment/catalog -n tero
-          kubectl rollout restart deployment/cart -n tero
-          kubectl rollout restart deployment/orders -n tero
-          kubectl rollout restart deployment/admin -n tero
-
-          # Verificamos los despliegues.
-          kubectl rollout status deployment/ui -n tero --timeout=300s
-          kubectl rollout status deployment/catalog -n tero --timeout=300s
-          kubectl rollout status deployment/checkout -n tero --timeout=300s
-          kubectl rollout status deployment/cart -n tero --timeout=300s
-          kubectl rollout status deployment/orders -n tero --timeout=300s
-          kubectl rollout status deployment/admin -n tero --timeout=300s
+          chmod +x .github/scripts/tero-manifest.sh
+          ./.github/scripts/tero-manifest.sh
