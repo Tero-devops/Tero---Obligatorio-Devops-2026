@@ -60,13 +60,12 @@ spec:
                   key: jwt_secret
             # Conexión cifrada con PostgreSQL RDS validando certificado CA.
             - name: PGSSLMODE
-              value: "verify-full"
+              value: "verify-full"              
             - name: NODE_EXTRA_CA_CERTS
               value: "/etc/rds-certs/rds-ca.pem"
           volumeMounts:
-            - name: rds-ca-volume
-              mountPath: /etc/rds-certs/rds-ca.pem
-              subPath: rds-ca.pem
+            - name: rds-ca
+              mountPath: /etc/rds-certs
               readOnly: true
           readinessProbe:
             httpGet:
@@ -81,7 +80,7 @@ spec:
             initialDelaySeconds: 15
             periodSeconds: 20
       volumes:
-        - name: rds-ca-volume
+        - name: rds-ca
           configMap:
             name: rds-ca
 ---
