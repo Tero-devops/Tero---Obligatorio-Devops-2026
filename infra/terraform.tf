@@ -14,7 +14,7 @@ terraform {
   }
 
   backend "s3" {
-    bucket  = "tero-bucket-2026-pablo"
+    bucket  = "tero-bucket-2026"
     key     = "tero/dev/terraform.tfstate"
     region  = "us-east-1"
     encrypt = true
