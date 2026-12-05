@@ -24,9 +24,11 @@ if [ -z "$SECRET_ARN" ] || [ "$SECRET_ARN" = "None" ]; then
   exit 1
 fi
 
-# 2. Crear o actualizar ConfigMap con el endpoint
+# 2. Crear o actualizar ConfigMap compartido de RDS.
 kubectl -n tero create configmap rds-db-config \
   --from-literal=endpoint="$RDS_HOST:$RDS_PORT" \
+  --from-literal=host="$RDS_HOST" \
+  --from-literal=port="$RDS_PORT" \
   --dry-run=client -o yaml | kubectl apply -f -
 
 # 3. Extraer credenciales en directorio temporal seguro
