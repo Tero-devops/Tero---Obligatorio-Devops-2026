@@ -183,60 +183,8 @@ jobs:
           RDS_IDENTIFIER: ${{ vars.RDS_IDENTIFIER }}
         shell: bash
         run: |
-          set -euo pipefail
-
-          DB_INSTANCE_ID="${RDS_IDENTIFIER:-tero-postgres-dev}"
-
-          # Crear ConfigMap con el script SQL.
-          kubectl create configmap init-db-script \
-            -n tero \
-            --from-file=init-db.sql=./init-db.sql \
-            --dry-run=client -o yaml | kubectl apply -f -
-
-          # Eliminar el Job de un despliegue anterior.
-          kubectl delete job init-rds-db -n tero \
-            --ignore-not-found=true --wait=true
-
-          # Obtener endpoint y puerto de RDS y crear rds-db-config.
-          RDS_HOST=$(aws rds describe-db-instances \
-            --region "${AWS_REGION:-us-east-1}" \
-            --db-instance-identifier "$DB_INSTANCE_ID" \
-            --query 'DBInstances[0].Endpoint.Address' \
-            --output text)
-
-          RDS_PORT=$(aws rds describe-db-instances \
-            --region "${AWS_REGION:-us-east-1}" \
-            --db-instance-identifier "$DB_INSTANCE_ID" \
-            --query 'DBInstances[0].Endpoint.Port' \
-            --output text)
-
-          kubectl create configmap rds-db-config \
-            -n tero \
-            --from-literal=host="$RDS_HOST" \
-            --from-literal=port="$RDS_PORT" \
-            --dry-run=client -o yaml | kubectl apply -f -
-
-          # Ejecutar el Job de inicialización.
-          kubectl apply -f k8s/00-init-db-job.yaml
-
-          # Esperar la finalización del Job.
-          if ! kubectl wait -n tero \
-            --for=condition=complete \
-            job/init-rds-db \
-            --timeout=660s; then
-
-            echo "ERROR: Database initialization failed"
-
-            kubectl describe job init-rds-db -n tero || true
-            kubectl describe pods -n tero -l job-name=init-rds-db || true
-            kubectl logs -n tero -l job-name=init-rds-db \
-              --all-containers=true --tail=-1 || true
-
-            exit 1
-          fi
-
-          # Mostrar resultado de la inicialización.
-          kubectl logs job/init-rds-db -n tero
+          chmod +x .github/scripts/setup-db-rds.sh
+          ./.github/scripts/setup-db-rds.sh
 
       - name: Configurar DB y Secret de autenticación de Admin
         env:
@@ -296,10 +244,13 @@ jobs:
 
           kubectl rollout restart deployment/catalog -n tero
           kubectl rollout restart deployment/cart -n tero
+          kubectl rollout restart deployment/orders -n tero
+          kubectl rollout restart deployment/admin -n tero
 
           # Verificamos los despliegues.
           kubectl rollout status deployment/ui -n tero --timeout=300s
           kubectl rollout status deployment/catalog -n tero --timeout=300s
           kubectl rollout status deployment/checkout -n tero --timeout=300s
           kubectl rollout status deployment/cart -n tero --timeout=300s
+          kubectl rollout status deployment/orders -n tero --timeout=300s
           kubectl rollout status deployment/admin -n tero --timeout=300s
