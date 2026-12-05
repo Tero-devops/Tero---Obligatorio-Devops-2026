@@ -18,7 +18,7 @@ if [ -z "$RDS_HOST" ] || [ "$RDS_HOST" = "None" ]; then
   exit 1
 fi
 
-kubectl -n tero create configmap cart-db-config \
+kubectl -n tero create configmap rds-db-config \
   --from-literal=host="$RDS_HOST" \
   --dry-run=client -o yaml | kubectl apply -f -
 
