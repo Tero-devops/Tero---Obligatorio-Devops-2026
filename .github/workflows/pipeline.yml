@@ -173,6 +173,35 @@ jobs:
         env:
           RDS_IDENTIFIER: ${{ vars.RDS_IDENTIFIER }}
         run: ./.github/scripts/setup-cart-db.sh
+      
+      - name: Inicializar bases de datos en RDS
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          # Eliminar el Job de un despliegue anterior.
+          kubectl delete job init-rds-db -n tero \
+            --ignore-not-found=true --wait=true
+
+          kubectl apply -f k8s/00-init-db-job.yaml
+          
+          if ! kubectl wait -n tero \
+            --for=condition=complete \
+            job/init-rds-db \
+            --timeout=600s; then
+
+            echo "ERROR: Database initialization failed"
+
+            kubectl describe job init-rds-db -n tero || true
+            kubectl describe pods -n tero -l job-name=init-rds-db || true
+            kubectl logs -n tero -l job-name=init-rds-db \
+              --all-containers=true --tail=-1 || true
+
+            exit 1
+          fi
+          
+          # Mostrar resultado de la inicialización.
+          kubectl logs job/init-rds-db -n tero
 
       - name: Aplicar manifiestos de Tero
         env:
