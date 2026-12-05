@@ -40,7 +40,7 @@ spec:
             - name: CART_POSTGRES_HOST
               valueFrom:
                 configMapKeyRef:
-                  name: rds-db-config
+                  name: cart-db-config
                   key: host
 
             - name: CART_POSTGRES_PORT
