@@ -28,8 +28,6 @@ spec:
               - name: RETAIL_UI_ENDPOINTS_CHECKOUT
                 value: "http://checkout:8080"
               - name: RETAIL_UI_ENDPOINTS_CART
-                value: "http://cart:8080"
-              - name: RETAIL_ORDERS_PERSISTENCE_SSLMODE
-                value: "require"
+                value: "http://carts:8080"
               - name: RETAIL_UI_ENDPOINTS_ORDERS
                 value: "http://orders:8080"
