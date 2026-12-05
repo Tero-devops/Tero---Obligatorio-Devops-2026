@@ -40,13 +40,13 @@ spec:
             - name: RETAIL_CATALOG_PERSISTENCE_USER
               valueFrom:
                 secretKeyRef:
-                  name: catalog-db-credentials
+                  name: rds-db-secret
                   key: username
 
             - name: RETAIL_CATALOG_PERSISTENCE_PASSWORD
               valueFrom:
                 secretKeyRef:
-                  name: catalog-db-credentials
+                  name: rds-db-secret
                   key: password
 
 ---
