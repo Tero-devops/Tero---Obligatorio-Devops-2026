@@ -1,0 +1,92 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: cart
+  namespace: tero
+  labels:
+    app: cart
+
+spec:
+  replicas: 1
+
+  selector:
+    matchLabels:
+      app: cart
+
+  template:
+    metadata:
+      labels:
+        app: cart
+
+    spec:
+      automountServiceAccountToken: false
+
+      containers:
+        - name: cart
+          # El pipeline reemplaza este valor por la imagen de ECR.
+          image: ${CART_IMAGE}
+
+          ports:
+            - containerPort: 8080
+
+          env:
+            - name: PORT
+              value: "8080"
+
+            # Indicamos que Cart use PostgreSQL.
+            - name: CART_PERSISTENCE_PROVIDER
+              value: "postgres"
+
+            - name: CART_POSTGRES_HOST
+              valueFrom:
+                configMapKeyRef:
+                  name: cart-db-config
+                  key: host
+
+            - name: CART_POSTGRES_PORT
+              value: "5432"
+
+            - name: CART_POSTGRES_DB
+              value: "cartdb"
+
+            - name: CART_POSTGRES_USER
+              valueFrom:
+                secretKeyRef:
+                  name: catalog-db-credentials
+                  key: username
+
+            - name: CART_POSTGRES_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: catalog-db-credentials
+                  key: password
+
+            # psycopg2 usa libpq, que reconoce esta variable.
+            - name: PGSSLMODE
+              value: "require"
+
+          resources:
+            requests:
+              cpu: "250m"
+              memory: "512Mi"
+            limits:
+              cpu: "250m"
+              memory: "512Mi"
+
+---
+apiVersion: v1
+kind: Service
+metadata:
+  # La UI busca el servicio con este nombre.
+  name: carts
+  namespace: tero
+
+spec:
+  type: ClusterIP
+
+  selector:
+    app: cart
+
+  ports:
+    - port: 8080
+      targetPort: 8080
