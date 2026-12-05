@@ -36,12 +36,12 @@ spec:
             - name: DB_USER
               valueFrom:
                 secretKeyRef:
-                  name: rds-db-secret
+                  name: catalog-db-credentials
                   key: username
             - name: DB_PASSWORD
               valueFrom:
                 secretKeyRef:
-                  name: rds-db-secret
+                  name: catalog-db-credentials
                   key: password
             - name: ADMIN_USERNAME
               valueFrom:
@@ -58,9 +58,16 @@ spec:
                 secretKeyRef:
                   name: admin-auth-secret
                   key: jwt_secret
-            # Conexión cifrada con PostgreSQL RDS.
+            # Conexión cifrada con PostgreSQL RDS validando certificado CA.
             - name: PGSSLMODE
-              value: "require"
+              value: "verify-full"
+            - name: NODE_EXTRA_CA_CERTS
+              value: "/etc/rds-certs/rds-ca.pem"
+          volumeMounts:
+            - name: rds-ca-volume
+              mountPath: /etc/rds-certs/rds-ca.pem
+              subPath: rds-ca.pem
+              readOnly: true
           readinessProbe:
             httpGet:
               path: /health
@@ -73,8 +80,10 @@ spec:
               port: 8081
             initialDelaySeconds: 15
             periodSeconds: 20
-
-
+      volumes:
+        - name: rds-ca-volume
+          configMap:
+            name: rds-ca
 ---
 apiVersion: v1
 kind: Service
