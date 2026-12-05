@@ -1,0 +1,70 @@
+name: o11y — validación y deploy de observabilidad
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - "k8s/o11y/**"
+      - ".github/scripts/deploy-o11y.sh"
+      - ".github/workflows/o11y.yml"
+  pull_request:
+    paths:
+      - "k8s/o11y/**"
+      - ".github/scripts/deploy-o11y.sh"
+      - ".github/workflows/o11y.yml"
+
+concurrency:
+  group: o11y-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  AWS_REGION: us-east-1
+  PROJECT: tero
+  CLUSTER_NAME: tero-eks
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Validar sintaxis de script
+        run: bash -n .github/scripts/deploy-o11y.sh
+
+      - name: Render de kustomize
+        run: kubectl kustomize k8s/o11y > /dev/null
+
+  deploy:
+    needs: validate
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Configurar credenciales AWS
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
+          aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+          aws-session-token: ${{ secrets.AWS_SESSION_TOKEN }}
+          aws-region: ${{ env.AWS_REGION }}
+
+      - name: Setup Terraform
+        uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_wrapper: false
+
+      - name: Leer outputs de Terraform (infra)
+        id: tf
+        run: |
+          terraform -chdir=infra init -input=false
+          echo "api_url=$(terraform -chdir=infra output -raw grafana_base_url)" >> "$GITHUB_OUTPUT"
+          echo "grafana_tg_arn=$(terraform -chdir=infra output -raw grafana_tg_arn)" >> "$GITHUB_OUTPUT"
+
+      - name: Deploy Grafana (etapa 1 o11y)
+        env:
+          API_URL: ${{ steps.tf.outputs.api_url }}
+          GRAFANA_TG_ARN: ${{ steps.tf.outputs.grafana_tg_arn }}
+          GRAFANA_ADMIN_PASSWORD: ${{ secrets.GRAFANA_ADMIN_PASSWORD }}
+        run: bash .github/scripts/deploy-o11y.sh
