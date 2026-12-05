@@ -58,6 +58,9 @@ spec:
                 secretKeyRef:
                   name: admin-auth-secret
                   key: jwt_secret
+            # Conexión cifrada con PostgreSQL RDS.
+            - name: PGSSLMODE
+              value: "require"
           readinessProbe:
             httpGet:
               path: /health
@@ -70,6 +73,8 @@ spec:
               port: 8081
             initialDelaySeconds: 15
             periodSeconds: 20
+
+
 ---
 apiVersion: v1
 kind: Service
