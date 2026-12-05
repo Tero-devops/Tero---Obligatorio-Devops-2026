@@ -29,7 +29,7 @@ spec:
                 value: "http://checkout:8080"
               - name: RETAIL_UI_ENDPOINTS_CART
                 value: "http://cart:8080"
-          #   - name: RETAIL_UI_ENDPOINTS_ORDERS
-          #     value: "http://orders:8080"
-          # Aquí irán las URLs internas de catalog, cart, checkout y orders
-          # cuando los despliegues (ej. http://catalog:8080)
+              - name: RETAIL_ORDERS_PERSISTENCE_SSLMODE
+                value: "require"
+              - name: RETAIL_UI_ENDPOINTS_ORDERS
+                value: "http://orders:8080"
