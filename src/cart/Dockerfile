@@ -44,4 +44,4 @@ EXPOSE 8080
 # https://docs.docker.com/reference/build-checks/json-args-recommended
 # reemplaza shell por uvicorn, uvicorn queda como proceso ppal
 # puede recibir señal de docker stop
-CMD ["sh", "-c", "uvicorn app.main:app --host 0.0.0.0 --port $PORT"]
+CMD ["sh", "-c", "exec uvicorn app.main:app --host 0.0.0.0 --port $PORT"]
