@@ -193,6 +193,24 @@ jobs:
           kubectl delete job init-rds-db -n tero \
             --ignore-not-found=true --wait=true
 
+          RDS_HOST=$(aws rds describe-db-instances \
+          --region "${AWS_REGION:-us-east-1}" \
+          --db-instance-identifier "$RDS_IDENTIFIER" \
+          --query 'DBInstances[0].Endpoint.Address' \
+          --output text)
+
+          RDS_PORT=$(aws rds describe-db-instances \
+          --region "${AWS_REGION:-us-east-1}" \
+          --db-instance-identifier "$RDS_IDENTIFIER" \
+          --query 'DBInstances[0].Endpoint.Port' \
+          --output text)
+
+          kubectl create configmap rds-db-config \
+          -n tero \
+          --from-literal=host="$RDS_HOST" \
+          --from-literal=port="$RDS_PORT" \
+          --dry-run=client -o yaml | kubectl apply -f -
+
           # Ejecutar el Job de inicialización.
           kubectl apply -f k8s/00-init-db-job.yaml
 
