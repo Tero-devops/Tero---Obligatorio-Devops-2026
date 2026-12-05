@@ -36,12 +36,12 @@ spec:
             - name: DB_USER
               valueFrom:
                 secretKeyRef:
-                  name: catalog-db-credentials
+                  name: rds-db-secret
                   key: username
             - name: DB_PASSWORD
               valueFrom:
                 secretKeyRef:
-                  name: catalog-db-credentials
+                  name: rds-db-secret
                   key: password
             - name: ADMIN_USERNAME
               valueFrom:

@@ -40,7 +40,7 @@ spec:
             - name: CART_POSTGRES_HOST
               valueFrom:
                 configMapKeyRef:
-                  name: cart-db-config
+                  name: rds-db-config
                   key: host
 
             - name: CART_POSTGRES_PORT
@@ -52,13 +52,13 @@ spec:
             - name: CART_POSTGRES_USER
               valueFrom:
                 secretKeyRef:
-                  name: catalog-db-credentials
+                  name: rds-db-secret
                   key: username
 
             - name: CART_POSTGRES_PASSWORD
               valueFrom:
                 secretKeyRef:
-                  name: catalog-db-credentials
+                  name: rds-db-secret
                   key: password
 
             # psycopg2 usa libpq, que reconoce esta variable.

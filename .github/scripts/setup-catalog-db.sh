@@ -25,7 +25,7 @@ if [ -z "$SECRET_ARN" ] || [ "$SECRET_ARN" = "None" ]; then
 fi
 
 # 2. Crear o actualizar ConfigMap con el endpoint
-kubectl -n tero create configmap catalog-db-config \
+kubectl -n tero create configmap rds-db-config \
   --from-literal=endpoint="$RDS_HOST:$RDS_PORT" \
   --dry-run=client -o yaml | kubectl apply -f -
 
