@@ -241,11 +241,23 @@ jobs:
             --from-file=password="$DIR_SECRETO/password" \
             --dry-run=client -o yaml | kubectl apply -f -
 
+      - name: Configurar DB y Secret de autenticación de Admin
+        env:
+          RDS_IDENTIFIER: ${{ vars.RDS_IDENTIFIER }}
+          ADMIN_USERNAME: ${{ secrets.ADMIN_USERNAME }}
+          ADMIN_PASSWORD: ${{ secrets.ADMIN_PASSWORD }}
+          ADMIN_JWT_SECRET: ${{ secrets.ADMIN_JWT_SECRET }}
+        shell: bash
+        run: |
+          chmod +x .github/scripts/admin-db.sh
+          ./.github/scripts/admin-db.sh       
+
       - name: Aplicar manifiestos de Tero
         env:
           UI_IMAGE: ${{ steps.login-ecr.outputs.registry }}/tero-web-app:ui-${{ github.sha }}
           CATALOG_IMAGE: ${{ steps.login-ecr.outputs.registry }}/tero-web-app:catalog-${{ github.sha }}
           CHECKOUT_IMAGE: ${{ steps.login-ecr.outputs.registry }}/tero-web-app:checkout-${{ github.sha }}
+          ADMIN_IMAGE: ${{ steps.login-ecr.outputs.registry }}/tero-web-app:admin-${{ github.sha }}
         shell: bash
         run: |
           set -euo pipefail
@@ -268,6 +280,10 @@ jobs:
           sed "s|image: .*|image: $CHECKOUT_IMAGE|" \
             k8s/06-checkout.yaml | kubectl apply -f -
 
+          # Admin
+          sed "s|image: .*|image: $ADMIN_IMAGE|" \
+          k8s/09-admin.yaml | kubectl apply -f -
+
           # Reiniciamos Catalog para que tome las credenciales actuales,
           # incluso si su imagen no cambió.
           kubectl rollout restart deployment/catalog -n tero
@@ -276,3 +292,4 @@ jobs:
           kubectl rollout status deployment/ui -n tero --timeout=300s
           kubectl rollout status deployment/catalog -n tero --timeout=300s
           kubectl rollout status deployment/checkout -n tero --timeout=300s
+          kubectl rollout status deployment/admin -n tero --timeout=300s
