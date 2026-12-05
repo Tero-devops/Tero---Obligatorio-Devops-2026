@@ -49,6 +49,9 @@ spec:
                 secretKeyRef:
                   name: rds-db-secret
                   key: password
+            
+            - name: RETAIL_ORDERS_PERSISTENCE_SSLMODE
+              value: "require"
 
           resources:
             requests:
