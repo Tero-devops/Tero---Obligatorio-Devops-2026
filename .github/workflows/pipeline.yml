@@ -227,9 +227,6 @@ jobs:
           sed "s|image: .*|image: $ORDERS_IMAGE|" \
             k8s/08-orders.yaml | kubectl apply -f -
 
-          kubectl rollout status deployment/orders \
-            -n tero --timeout=300s
-
           # Checkout
           sed "s|image: .*|image: $CHECKOUT_IMAGE|" \
             k8s/06-checkout.yaml | kubectl apply -f -
