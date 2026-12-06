@@ -9,3 +9,5 @@ private_subnet_cidr_blocks = ["10.0.3.0/24", "10.0.4.0/24"]
 kubernetes_version = "1.35"
 
 app_name = "tero-web-app"
+
+alert_email = "liacolo@gmail.com"
