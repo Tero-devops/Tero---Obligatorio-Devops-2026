@@ -22,11 +22,3 @@ output "security_alerts_sns_topic" {
   description = "ARN del tópico SNS para alertas de vulnerabilidades"
   value       = module.ecr_security.sns_topic_arn
 }
-
-output "grafana_tg_arn" {
-  value = var.enable_grafana ? aws_lb_target_group.grafana[0].arn : null
-}
-
-output "grafana_base_url" {
-  value = var.enable_grafana ? "http://${data.aws_lb.tero_alb[0].dns_name}" : null
-}
