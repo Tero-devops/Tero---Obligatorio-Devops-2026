@@ -13,6 +13,16 @@ output "postgres_endpoint" {
   value       = module.rds.endpoint
 }
 
+output "ecr_security_lambda_name" {
+  description = "Nombre de la Lambda de monitoreo continuo en ECR"
+  value       = module.ecr_security.lambda_function_name
+}
+
+output "security_alerts_sns_topic" {
+  description = "ARN del tópico SNS para alertas de vulnerabilidades"
+  value       = module.ecr_security.sns_topic_arn
+}
+
 output "grafana_tg_arn" {
   value = aws_lb_target_group.grafana.arn
 }
