@@ -11,7 +11,8 @@ data:
 
     [security]
     # Login obligatorio; la contraseña de admin llega desde el Secret grafana-admin.
-    cookie_secure = true
+    # El ALB del laboratorio expone HTTP, no HTTPS.
+    cookie_secure = false
     disable_gravatar = true
 
     [auth.anonymous]
@@ -108,8 +109,8 @@ spec:
       labels:
         app: grafana
     spec:
-      containers:
-        - name: grafana
+          containers:
+          - name: grafana
           image: grafana/grafana:11.1.0
           ports:
             - containerPort: 3000
@@ -137,6 +138,8 @@ spec:
               mountPath: /etc/grafana/provisioning/datasources
             - name: dashboard-provider
               mountPath: /etc/grafana/provisioning/dashboards
+            - name: dashboards
+              mountPath: /var/lib/grafana/dashboards
           resources:
             requests:
               cpu: 100m
@@ -144,16 +147,19 @@ spec:
             limits:
               cpu: 200m
               memory: 256Mi
-      volumes:
-        - name: config
-          configMap:
-            name: grafana-config
-        - name: datasources
-          configMap:
-            name: grafana-datasources
-        - name: dashboard-provider
-          configMap:
-            name: grafana-dashboard-provider
+          volumes:
+            - name: config
+              configMap:
+                name: grafana-config
+            - name: datasources
+              configMap:
+                name: grafana-datasources
+            - name: dashboard-provider
+              configMap:
+                name: grafana-dashboard-provider
+            - name: dashboards
+              emptyDir: {}
+
 ---
 apiVersion: v1
 kind: Service
@@ -167,14 +173,29 @@ spec:
     - port: 3000
       targetPort: 3000
 ---
-apiVersion: elbv2.k8s.aws/v1beta1
-kind: TargetGroupBinding
+
+apiVersion: networking.k8s.io/v1
+kind: Ingress
 metadata:
-  name: grafana
+  name: grafana-ingress
   namespace: observability
+  annotations:
+    alb.ingress.kubernetes.io/group.name: tero-shared
+    alb.ingress.kubernetes.io/group.order: "10"
+    alb.ingress.kubernetes.io/scheme: internet-facing
+    alb.ingress.kubernetes.io/target-type: ip
+    alb.ingress.kubernetes.io/listen-ports: '[{"HTTP": 80}]'
+    alb.ingress.kubernetes.io/healthcheck-path: /grafana/api/health
+    alb.ingress.kubernetes.io/success-codes: "200"
 spec:
-  serviceRef:
-    name: grafana
-    port: 3000
-  targetGroupARN: __GRAFANA_TG_ARN__
-  targetType: ip
+  ingressClassName: alb
+  rules:
+    - http:
+        paths:
+          - path: /grafana
+            pathType: Prefix
+            backend:
+              service:
+                name: grafana
+                port:
+                  number: 3000

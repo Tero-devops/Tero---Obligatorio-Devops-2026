@@ -59,9 +59,3 @@ variable "environment" {
   type        = string
   default     = "dev"
 }
-
-variable "enable_grafana" {
-  description = "Habilita la integración de Grafana con el ALB existente"
-  type        = bool
-  default     = false
-}
