@@ -22,3 +22,8 @@ variable "private_subnet_ids" {
   description = "Subnets privadas asociadas a los perfiles de Fargate"
   type        = list(string)
 }
+
+variable "app_name" {
+  type    = string
+  default = "tero"
+}
