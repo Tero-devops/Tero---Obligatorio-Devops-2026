@@ -11,6 +11,11 @@ terraform {
       source  = "hashicorp/helm"
       version = "~> 2.16"
     }
+    #The archive provider exposes resources to manage archive files.
+    archive = {
+      source  = "hashicorp/archive"
+      version = "~> 2.4"
+    }
   }
 
   backend "s3" {

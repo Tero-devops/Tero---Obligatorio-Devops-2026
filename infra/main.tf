@@ -67,5 +67,14 @@ module "rds" {
   vpc_id                   = module.networking.vpc_id
   private_subnet_ids       = module.networking.private_subnet_ids
   client_security_group_id = data.aws_eks_cluster.rds_client.vpc_config[0].cluster_security_group_id
+}
 
+module "ecr_security" {
+  source          = "../modules/ecr-security"
+  environment     = var.environment
+  ecr_repo_name   = var.app_name
+  lambda_role_arn = data.aws_iam_role.labrole.arn
+  alert_email     = var.alert_email
+
+  depends_on = [module.ecr]
 }
