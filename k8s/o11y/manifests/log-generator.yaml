@@ -1,0 +1,37 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: log-generator
+  namespace: observability
+  labels:
+    app: log-generator
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: log-generator
+  template:
+    metadata:
+      labels:
+        app: log-generator
+    spec:
+      containers:
+        - name: log-generator
+          image: alpine:latest
+          command:
+            - sh
+            - -c
+            - |
+              while true; do
+                echo "[$(date +'%Y-%m-%d %H:%M:%S')] INFO: Application running. CPU: $((RANDOM % 80 + 10))%, Memory: $((RANDOM % 600 + 200))MB"
+                echo "[$(date +'%Y-%m-%d %H:%M:%S')] INFO: Processing request ID: $((RANDOM % 9000 + 1000))"
+                echo "[$(date +'%Y-%m-%d %H:%M:%S')] DEBUG: DB query completed in $((RANDOM % 490 + 10))ms"
+                sleep 5
+              done
+          resources:
+            requests:
+              cpu: 10m
+              memory: 16Mi
+            limits:
+              cpu: 50m
+              memory: 32Mi
