@@ -208,3 +208,4 @@ aws ec2 describe-security-groups --filters Name=group-name,Values='k8s-traffic-*
   --query 'SecurityGroups[].GroupId' --output text | xargs -n1 aws ec2 delete-security-group --group-id
 cd infra && terraform destroy
 ```
+Se utilizó asistencia de IA generativa para estructurar el módulo de Terraform y el script en Python de la función Lambda de monitoreo en ECR, los cuales fueron revisados, adaptados y probados por el equipo

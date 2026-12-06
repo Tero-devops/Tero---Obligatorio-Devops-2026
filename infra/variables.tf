@@ -46,3 +46,16 @@ variable "kubernetes_version" {
   type        = string
   default     = "1.35"
 }
+
+variable "alert_email" {
+  description = "Email para recibir notificaciones de seguridad desde SNS"
+  type        = string
+}
+
+# En .tfvars (dev.tfvars, test.tfvars, prod.tfvars)
+# fata definir el valor correspondiente en cada uno:
+variable "environment" {
+  description = "Ambiente de despliegue (dev, test, prod)"
+  type        = string
+  default     = "dev"
+}
