@@ -7,3 +7,4 @@ resources:
   - manifests/prometheus.yaml
   - manifests/loki.yaml
   - manifests/log-generator.yaml
+  - manifests/alloy.yaml
