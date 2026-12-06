@@ -9,8 +9,6 @@ on:
 
 permissions:
   contents: read
-  issues: write
-  pull-requests: write
 
 # Serializa despliegues de main; los PR no ejecutan apply.
 concurrency:
@@ -71,6 +69,10 @@ jobs:
   infrastructure:
     name: Infraestructura base
     needs: detect-alb
+    permissions:
+      contents: read
+      issues: write
+      pull-requests: write
     uses: ./.github/workflows/infra.yml
     with:
       enable_grafana: ${{ needs.detect-alb.outputs.enable_grafana == 'true' }}
@@ -86,6 +88,10 @@ jobs:
     name: Infraestructura de Grafana
     needs: application
     if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    permissions:
+      contents: read
+      issues: write
+      pull-requests: write
     uses: ./.github/workflows/infra.yml
     with:
       enable_grafana: true

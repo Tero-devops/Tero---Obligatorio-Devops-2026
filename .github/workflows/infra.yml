@@ -10,13 +10,16 @@ on:
 
 permissions:
   contents: read
-  issues: write
-  pull-requests: write  # Para comentar el plan en PRs
 
 jobs:
   deploy:
     name: Terraform CI/CD
     runs-on: ubuntu-latest
+
+    permissions:
+      contents: read
+      issues: write
+      pull-requests: write
 
     env:
       TF_IN_AUTOMATION: true
