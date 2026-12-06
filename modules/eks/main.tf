@@ -67,3 +67,14 @@ resource "aws_eks_addon" "coredns" {
 
   depends_on = [aws_eks_fargate_profile.kube_system]
 }
+
+resource "aws_eks_fargate_profile" "observability" {
+  cluster_name           = aws_eks_cluster.eks-cluster.name
+  fargate_profile_name   = "${var.app_name}-observability-fargate"
+  pod_execution_role_arn = var.cluster_role_arn
+  subnet_ids             = var.private_subnet_ids
+
+  selector {
+    namespace = "observability"
+  }
+}
