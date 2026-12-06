@@ -94,12 +94,12 @@ jobs:
   observability:
     name: Observabilidad
     needs: grafana-infrastructure
-    uses: ./.github/workflows/o11y.yml
+    uses: ./.github/workflows/o11y.yaml
     secrets: inherit
 
   observability-validation:
     name: Validación de observabilidad en PR
     needs: application
     if: github.event_name == 'pull_request'
-    uses: ./.github/workflows/o11y.yml
+    uses: ./.github/workflows/o11y.yaml
     secrets: inherit
