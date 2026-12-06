@@ -12,3 +12,11 @@ output "postgres_endpoint" {
   description = "Endpoint de RDS PostgreSQL"
   value       = module.rds.endpoint
 }
+
+output "grafana_tg_arn" {
+  value = aws_lb_target_group.grafana.arn
+}
+
+output "grafana_base_url" {
+  value = "http://${data.aws_lb.tero_alb.dns_name}"
+}

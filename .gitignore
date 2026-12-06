@@ -25,6 +25,7 @@ __pycache__/
 *.tfstate.*
 *.tfplan
 tfplan
+*.lock.hcl
 
 # Reportes de trivy locales
 trivy/
