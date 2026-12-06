@@ -5,3 +5,4 @@ resources:
   - namespace.yaml
   - manifests/grafana.yaml
   - manifests/prometheus.yaml
+  - manifests/loki.yaml
