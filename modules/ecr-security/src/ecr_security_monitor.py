@@ -1,18 +1,27 @@
 import os
 import boto3
-
-ecr = boto3.client("ecr")
-sns = boto3.client("sns")
+from botocore.config import Config
+from botocore.exceptions import ClientError, ConnectTimeoutError, ReadTimeoutError
 
 SNS_TOPIC_ARN = os.environ["SNS_TOPIC_ARN"]
 ECR_REPO_NAME = os.environ["ECR_REPO_NAME"]
 SERVICES = os.environ["SERVICES"].split(",")
 
+# Cumple regla python:S7618: timeouts explícitos para evitar bloqueos en Lambda
+BOTO_CONFIG = Config(connect_timeout=5, read_timeout=10)
+ecr = boto3.client("ecr", config=BOTO_CONFIG)
+sns = boto3.client("sns", config=BOTO_CONFIG)
+
+
 def get_latest_images_by_service(repo_name, services):
     paginator = ecr.get_paginator("describe_images")
     all_images = []
-    for page in paginator.paginate(repositoryName=repo_name, filter={"tagStatus": "TAGGED"}):
-        all_images.extend(page.get("imageDetails", []))
+    try:
+        for page in paginator.paginate(repositoryName=repo_name, filter={"tagStatus": "TAGGED"}):
+            all_images.extend(page.get("imageDetails", []))
+    except (ClientError, ConnectTimeoutError, ReadTimeoutError) as err:
+        print(f"Error consultando imágenes en ECR ({repo_name}): {err}")
+        return {}
 
     latest_per_service = {}
     for svc in services:
@@ -27,8 +36,9 @@ def get_latest_images_by_service(repo_name, services):
             )[0]
     return latest_per_service
 
+
 def lambda_handler(event, context):
-    # Caso 1: Cron diario -> Re-escanea la última imagen de cada uno de los 6 microservicios
+    # Flujo 1: Cron diario -> Fuerza re-escaneo de la última imagen de cada microservicio
     if event.get("action") == "RESCAN_ALL":
         latest_images = get_latest_images_by_service(ECR_REPO_NAME, SERVICES)
         rescanned = []
@@ -42,12 +52,18 @@ def lambda_handler(event, context):
                 )
                 rescanned.append(tag)
                 print(f"Re-escaneo iniciado para {svc} ({tag})")
-            except ecr.exceptions.LimitExceededException:
-                print(f"Límite de 24h alcanzado para {svc} ({tag}), omitiendo.")
+            except ClientError as err:
+                error_code = err.response.get("Error", {}).get("Code", "")
+                if error_code == "LimitExceededException":
+                    print(f"Límite de 24h alcanzado para {svc} ({tag}), omitiendo.")
+                else:
+                    print(f"Error de AWS iniciando escaneo para {svc} ({tag}): {err}")
+            except (ConnectTimeoutError, ReadTimeoutError) as err:
+                print(f"Timeout conectando a ECR para {svc} ({tag}): {err}")
 
         return {"status": "rescan_triggered", "rescanned": rescanned}
 
-    # Caso 2: Evento 'ECR Image Scan' completado -> Evalúa vulnerabilidades
+    # Flujo 2: Evento 'ECR Image Scan' completado -> Evalúa severidades CRITICAL y HIGH
     detail = event.get("detail", {})
     repo_name = detail.get("repository-name")
     image_tags = detail.get("image-tags", ["untagged"])
@@ -56,7 +72,6 @@ def lambda_handler(event, context):
     critical = findings.get("CRITICAL", 0)
     high = findings.get("HIGH", 0)
 
-    # Identificar a qué microservicio pertenece el tag (ej. "admin-abc123" -> "admin")
     tag_str = ", ".join(image_tags)
     service_name = image_tags[0].split("-")[0] if image_tags and "-" in image_tags[0] else "desconocido"
 
@@ -69,14 +84,19 @@ def lambda_handler(event, context):
             f"Vulnerabilidades detectadas -> CRITICAL: {critical} | HIGH: {high}\n\n"
             f"Procedimiento de respuesta:\n"
             f"1. Consultar el detalle del CVE en Amazon ECR -> {repo_name} -> {tag_str}.\n"
-            f"2. Actualizar la imagen base (Alpine/Node/Go/Python) o dependencia afectada en ./src/{service_name}.\n"
-            f"3. Hacer commit/PR a main para que Trivy valide y GitHub Actions despliegue la imagen limpia en EKS."
+            f"2. Actualizar la imagen base o dependencia afectada en ./src/{service_name}.\n"
+            f"3. Hacer commit/PR a main para que Trivy valide y GitHub Actions despliegue la versión parcheada."
         )
-        sns.publish(
-            TopicArn=SNS_TOPIC_ARN,
-            Subject=f"[SEGURIDAD TERO] CVEs en microservicio '{service_name}'",
-            Message=message
-        )
-        print(f"Alerta enviada para {service_name} ({tag_str}): CRITICAL={critical}, HIGH={high}")
+        # Cumple regla python:S7619: manejo explícito de ClientError y timeouts
+        try:
+            sns.publish(
+                TopicArn=SNS_TOPIC_ARN,
+                Subject=f"[SEGURIDAD TERO] CVEs detectados en '{service_name}'",
+                Message=message
+            )
+            print(f"Alerta enviada para {service_name} ({tag_str}): CRITICAL={critical}, HIGH={high}")
+        except (ClientError, ConnectTimeoutError, ReadTimeoutError) as err:
+            print(f"Error enviando alerta a SNS para {service_name} ({tag_str}): {err}")
+            return {"status": "error", "service": service_name, "detail": str(err)}
 
     return {"status": "evaluated", "service": service_name, "critical": critical, "high": high}
