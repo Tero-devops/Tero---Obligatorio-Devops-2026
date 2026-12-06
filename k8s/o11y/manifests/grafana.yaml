@@ -150,13 +150,13 @@ spec:
           volumes:
             - name: config
               configMap:
-              name: grafana-config
+                name: grafana-config
             - name: datasources
               configMap:
                 name: grafana-datasources
             - name: dashboard-provider
               configMap:
-              name: grafana-dashboard-provider
+                name: grafana-dashboard-provider
             - name: dashboards
               emptyDir: {}
 
