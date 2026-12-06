@@ -25,7 +25,9 @@ __pycache__/
 *.tfstate.*
 *.tfplan
 tfplan
-*.lock.hcl
 
-# Reportes de trivy locales
+# Artefactos generados de AWS Lambda
+/modules/ecr-security/lambda_payload.zip
+
+# Reportes de Trivy locales
 trivy/

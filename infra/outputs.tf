@@ -24,9 +24,9 @@ output "security_alerts_sns_topic" {
 }
 
 output "grafana_tg_arn" {
-  value = aws_lb_target_group.grafana.arn
+  value = var.enable_grafana ? aws_lb_target_group.grafana[0].arn : null
 }
 
 output "grafana_base_url" {
-  value = "http://${data.aws_lb.tero_alb.dns_name}"
+  value = var.enable_grafana ? "http://${data.aws_lb.tero_alb[0].dns_name}" : null
 }
