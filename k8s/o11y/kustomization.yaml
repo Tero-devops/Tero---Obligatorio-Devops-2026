@@ -4,3 +4,4 @@ kind: Kustomization
 resources:
   - namespace.yaml
   - manifests/grafana.yaml
+  - manifests/prometheus.yaml
