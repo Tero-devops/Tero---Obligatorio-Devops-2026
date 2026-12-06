@@ -4,6 +4,8 @@ metadata:
   name: ui-ingress
   namespace: tero
   annotations:
+    alb.ingress.kubernetes.io/group.name: tero-shared
+    alb.ingress.kubernetes.io/group.order: "20"
     alb.ingress.kubernetes.io/scheme: internet-facing
     alb.ingress.kubernetes.io/target-type: ip
     alb.ingress.kubernetes.io/listen-ports: '[{"HTTP": 80}]'
