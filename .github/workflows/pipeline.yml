@@ -1,11 +1,7 @@
 name: Pipeline Obligatorio
 
 on:
-  push:
-    branches: [main]
-  pull_request:
-    branches: [main]
-  workflow_dispatch:
+  workflow_call:
 
 jobs:
   secret-scan:
@@ -251,3 +247,29 @@ jobs:
           kubectl rollout status deployment/cart -n tero --timeout=300s
           kubectl rollout status deployment/orders -n tero --timeout=300s
           kubectl rollout status deployment/admin -n tero --timeout=300s
+        
+      - name: Esperar disponibilidad del ALB y listener HTTP
+        shell: bash
+        run: |
+          set -euo pipefail
+          for attempt in $(seq 1 60); do
+            ALB_HOST=$(kubectl get ingress ui-ingress -n tero \
+              -o jsonpath='{.status.loadBalancer.ingress[0].hostname}')
+            if [ -n "$ALB_HOST" ]; then
+              ALB_ARN=$(aws elbv2 describe-load-balancers \
+                --query "LoadBalancers[?DNSName=='$ALB_HOST' && State.Code=='active'].LoadBalancerArn | [0]" \
+                --output text)
+              if [ -n "$ALB_ARN" ] && [ "$ALB_ARN" != "None" ]; then
+                LISTENER=$(aws elbv2 describe-listeners --load-balancer-arn "$ALB_ARN" \
+                  --query 'Listeners[?Port==`80`].ListenerArn | [0]' --output text)
+                if [ -n "$LISTENER" ] && [ "$LISTENER" != "None" ]; then
+                  echo "ALB y listener HTTP disponibles: $ALB_HOST"
+                  exit 0
+                fi
+              fi
+            fi
+            echo "Esperando ALB y listener ($attempt/60)..."
+            sleep 10
+          done
+          kubectl describe ingress ui-ingress -n tero
+          echo "ERROR: ALB o li

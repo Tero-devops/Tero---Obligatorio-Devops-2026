@@ -1,0 +1,105 @@
+name: Tero CI/CD Orchestrator
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write
+  pull-requests: write
+
+# Serializa despliegues de main; los PR no ejecutan apply.
+concurrency:
+  group: tero-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  detect-alb:
+    name: Detectar ALB existente
+    runs-on: ubuntu-latest
+
+    outputs:
+      enable_grafana: ${{ steps.alb.outputs.exists }}
+
+    steps:
+      - name: Configurar credenciales AWS
+        uses: aws-actions/configure-aws-credentials@dc15517bef6b1d2dbba9c6871a971c61ecfbc08e
+        with:
+          aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
+          aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+          aws-session-token: ${{ secrets.AWS_SESSION_TOKEN }}
+          aws-region: us-east-1
+
+      - name: Detectar ALB por etiqueta de Ingress
+        id: alb
+        shell: bash
+        run: |
+          set -euo pipefail
+          ARNS=$(aws elbv2 describe-load-balancers \
+            --query 'LoadBalancers[?Type==`application`].LoadBalancerArn' --output text)
+          matches=()
+          for ARN in $ARNS; do
+            [ "$ARN" != "None" ] || continue
+            STACK=$(aws elbv2 describe-tags --resource-arns "$ARN" \
+              --query 'TagDescriptions[0].Tags[?Key==`ingress.k8s.aws/stack`].Value | [0]' \
+              --output text)
+            if [ "$STACK" = "tero/ui-ingress" ]; then
+              matches+=("$ARN")
+            fi
+          done
+          if [ "${#matches[@]}" -eq 0 ]; then
+            echo "exists=false" >> "$GITHUB_OUTPUT"
+            echo "Sin ALB: aprovisionamiento base sin Grafana"
+          elif [ "${#matches[@]}" -eq 1 ]; then
+            LISTENER=$(aws elbv2 describe-listeners --load-balancer-arn "${matches[0]}" \
+              --query 'Listeners[?Port==`80`].ListenerArn | [0]' --output text)
+            if [ -z "$LISTENER" ] || [ "$LISTENER" = "None" ]; then
+              echo "ERROR: ALB existente sin listener HTTP; no se modificará Terraform"
+              exit 1
+            fi
+            echo "exists=true" >> "$GITHUB_OUTPUT"
+            echo "ALB existente: conservar integración de Grafana"
+          else
+            echo "ERROR: más de un ALB coincide con la etiqueta de Tero"
+            exit 1
+          fi
+
+  infrastructure:
+    name: Infraestructura base
+    needs: detect-alb
+    uses: ./.github/workflows/infra.yml
+    with:
+      enable_grafana: ${{ needs.detect-alb.outputs.enable_grafana == 'true' }}
+    secrets: inherit
+
+  application:
+    name: CI/CD de aplicación
+    needs: infrastructure
+    uses: ./.github/workflows/pipeline.yml
+    secrets: inherit
+
+  grafana-infrastructure:
+    name: Infraestructura de Grafana
+    needs: application
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    uses: ./.github/workflows/infra.yml
+    with:
+      enable_grafana: true
+    secrets: inherit
+
+  observability:
+    name: Observabilidad
+    needs: grafana-infrastructure
+    uses: ./.github/workflows/o11y.yml
+    secrets: inherit
+
+  observability-validation:
+    name: Validación de observabilidad en PR
+    needs: application
+    if: github.event_name == 'pull_request'
+    uses: ./.github/workflows/o11y.yml
+    secrets: inherit
