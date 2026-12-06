@@ -1,17 +1,12 @@
 name: Terraform CI/CD
 
 on:
-  push:
-    branches: ["main"]
-    paths:
-      - 'infra/**'
-      - 'modules/**'
-  pull_request:
-    branches: ["main"]
-    paths:
-      - 'infra/**'
-      - 'modules/**'
-  workflow_dispatch:
+  workflow_call:
+    inputs:
+      enable_grafana:
+        description: Habilitar integración de Grafana con el ALB
+        type: boolean
+        required: true
 
 permissions:
   contents: read
@@ -25,6 +20,7 @@ jobs:
 
     env:
       TF_IN_AUTOMATION: true
+      TF_VAR_enable_grafana: ${{ inputs.enable_grafana }}
       AWS_ACCESS_KEY_ID: ${{ secrets.AWS_ACCESS_KEY_ID }}
       AWS_SECRET_ACCESS_KEY: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
       AWS_SESSION_TOKEN: ${{ secrets.AWS_SESSION_TOKEN }}
@@ -61,14 +57,15 @@ jobs:
         uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3
         env:
           PLAN: ${{ steps.plan.outputs.stdout }}
+          PLAN_ERROR: ${{ steps.plan.outputs.stderr }}
         with:
           script: |
             const output = `### Terraform Plan
             \`\`\`
-            ${process.env.PLAN}
+            ${(process.env.PLAN + "\n" + process.env.PLAN_ERROR).slice(-55000)}
             \`\`\`
             *Autor: @${{ github.actor }}, Acción: \`${{ github.event_name }}\`*`;
-            github.rest.issues.createComment({
+            await github.rest.issues.createComment({
               issue_number: context.issue.number,
               owner: context.repo.owner,
               repo: context.repo.repo,
@@ -77,9 +74,14 @@ jobs:
 
       - name: Terraform Plan Status
         if: steps.plan.outcome == 'failure'
-        run: exit 1
+        env:
+          PLAN_ERROR: ${{ steps.plan.outputs.stderr }}
+        run: |
+          echo "ERROR: Terraform Plan failed"
+          printf '%s\n' "$PLAN_ERROR"
+          exit 1
 
       # Apply solo en push o ejecución manual (no en PRs)
       - name: Terraform Apply
-        if: github.event_name != 'pull_request'
-        run: terraform apply -auto-approve tfplan
+        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+        run: terraform apply -input=false -auto-approve tfplan
