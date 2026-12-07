@@ -348,3 +348,6 @@ terraform state list
 terraform plan -destroy -out=destroy.tfplan
 terraform show destroy.tfplan
 terraform apply destroy.tfplan```
+
+agregar Snapshot db
+
