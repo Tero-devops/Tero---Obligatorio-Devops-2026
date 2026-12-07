@@ -71,6 +71,28 @@ data:
         url = "http://loki.observability.svc.cluster.local:3100/loki/api/v1/push"
       }
     }
+
+    otelcol.receiver.otlp "default" {
+      grpc {
+        endpoint = "0.0.0.0:4317"
+      }
+      http {
+        endpoint = "0.0.0.0:4318"
+      }
+
+      output {
+        traces = [otelcol.exporter.otlp.jaeger.input]
+      }
+    }
+
+    otelcol.exporter.otlp "jaeger" {
+      client {
+        endpoint = "jaeger.observability.svc.cluster.local:4317"
+        tls {
+          insecure = true
+        }
+      }
+    }
 ---
 apiVersion: apps/v1
 kind: Deployment
@@ -97,6 +119,13 @@ spec:
             - "run"
             - "/etc/alloy/config.alloy"
             - "--storage.path=/var/lib/alloy"
+          ports:
+            - name: otlp-grpc
+              containerPort: 4317
+              protocol: TCP
+            - name: otlp-http
+              containerPort: 4318
+              protocol: TCP
           volumeMounts:
             - name: config
               mountPath: /etc/alloy
@@ -115,3 +144,24 @@ spec:
             name: alloy-config
         - name: storage
           emptyDir: {}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: alloy
+  namespace: observability
+  labels:
+    app: alloy
+spec:
+  type: ClusterIP
+  selector:
+    app: alloy
+  ports:
+    - name: otlp-grpc
+      port: 4317
+      targetPort: otlp-grpc
+      protocol: TCP
+    - name: otlp-http
+      port: 4318
+      targetPort: otlp-http
+      protocol: TCP
