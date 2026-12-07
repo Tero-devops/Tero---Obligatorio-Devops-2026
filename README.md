@@ -188,6 +188,103 @@ app/
 ```
 
 ---
+## Infraestructura desplegado (Terraform)
+
+```mermaid
+flowchart TB
+    User([Usuario / Navegador])
+
+    subgraph GitHub ["GitHub (CI/CD & Control de Versiones)"]
+        Repo["Repositorio Tero<br/>(App + Terraform + K8s)"]
+        GHA["GitHub Actions<br/>(Lint, Sonar, Trivy, Build & Push)"]
+        Repo --> GHA
+    end
+
+    subgraph AWS ["AWS Cloud (us-east-1)"]
+        subgraph Managed ["Servicios Gestionados (Fuera de VPC)"]
+            ECR[("Amazon ECR<br/>(tero-web-app)<br/>scan_on_push = true")]
+            EB["Amazon EventBridge<br/>1. Cron diario (rate 1 day)<br/>2. Evento ECR Image Scan"]
+            Lambda["AWS Lambda<br/>(tero-dev-ecr-security-monitor)<br/>Python 3.12"]
+            SNS["Amazon SNS<br/>(security-alerts)"]
+            S3[("Amazon S3<br/>Terraform Remote State<br/>(tero-bucket-2026)")]
+            CW["Amazon CloudWatch<br/>(Logs & Métricas)"]
+        end
+
+        subgraph VPC ["VPC: tero-vpc (10.0.0.0/16)"]
+            subgraph PubSub ["Subredes Públicas (10.0.1.0/24, 10.0.2.0/24)"]
+                ALB["Application Load Balancer<br/>(AWS ALB Controller)"]
+            end
+
+            subgraph PrivSub ["Subredes Privadas (10.0.3.0/24, 10.0.4.0/24)"]
+                subgraph EKS ["Amazon EKS (tero-eks - Fargate)"]
+                    UI["ui :8080<br/>(Node.js)"]
+                    Admin["admin :8081<br/>(Node.js)"]
+                    Catalog["catalog :8080<br/>(Go)"]
+                    Cart["cart :8080<br/>(Python)"]
+                    Checkout["checkout :8080<br/>(NestJS)"]
+                    Orders["orders :8080<br/>(Go)"]
+                    Redis[("Redis 7<br/>(Pod)")]
+
+                    subgraph O11Y ["Namespace: observability (Kustomize)"]
+                        Alloy["Grafana Alloy<br/>(Logs -> Loki / OTLP 4317, 4318)"]
+                        KSM["kube-state-metrics<br/>(Estado Pods & Workloads)"]
+                        Prom[("Prometheus<br/>(Métricas)")]
+                        Loki[("Loki<br/>(Logs)")]
+                        Jaeger[("Jaeger<br/>(Trazas)")]
+                        LogGen["Log Generator"]
+                        Grafana["Grafana<br/>(Carpeta: EKS o11y)"]
+                    end
+                end
+
+                RDS[("Amazon RDS<br/>PostgreSQL 16<br/>(catalogdb, cartdb, orders)")]
+            end
+        end
+    end
+
+    AdminEmail([Email Equipo DevOps])
+
+    %% Flujo de tráfico de usuario
+    User -->|HTTP/HTTPS| ALB
+    ALB --> UI
+    ALB --> Admin
+    UI --> Catalog
+    UI --> Cart
+    UI --> Checkout
+    UI --> Orders
+    Checkout --> Orders
+    Checkout --> Redis
+
+    %% Conexiones a Base de Datos
+    Catalog -->|TCP 5432| RDS
+    Cart -->|TCP 5432| RDS
+    Orders -->|TCP 5432| RDS
+    Admin -->|TCP 5432| RDS
+
+    %% Flujo CI/CD y Despliegue
+    GHA -->|1. Push imágenes| ECR
+    GHA -->|2. kubectl apply -k / helm deploy| EKS
+    EKS -.->|Pull imágenes| ECR
+
+    %% Flujo Serverless de Seguridad (Detectivo Continuo)
+    EB -->|Dispara re-escaneo / evalúa| Lambda
+    Lambda <-->|StartImageScan / Describe| ECR
+    Lambda -->|Publica alerta CRITICAL/HIGH| SNS
+    SNS -->|Notificación| AdminEmail
+    Lambda -.->|Logs| CW
+    EKS -.->|Logs & Métricas| CW
+
+    %% Flujo de Observabilidad (o11y)
+    ALB -.->|/grafana| Grafana
+    KSM -->|kube_pod_status_phase / restarts| Prom
+    Alloy -->|Push logs| Loki
+    Alloy -->|OTLP traces| Jaeger
+    LogGen -.->|Logs de prueba| Alloy
+    Grafana -->|Consulta métricas| Prom
+    Grafana -->|Consulta logs| Loki
+    Grafana -->|Consulta trazas| Jaeger
+```
+
+---
 
 ## Despliegue en AWS (EKS 100% Fargate)
 
@@ -214,13 +311,33 @@ kubectl -n kube-system rollout restart deployment/aws-load-balancer-controller
 
 Cuando la sesión del lab expira, el ALB sigue funcionando, pero el controlador no puede registrar pods nuevos hasta refrescar el Secret.
 
-### CI/CD y DevSecOps con GitHub Actions
+## CI/CD y DevSecOps con GitHub Actions
+
+## Pipeline CI/CD
 
 *Orquestación de workflows*
 
-El punto de entrada es .github/workflows/orchestrator.yml (Tero CI/CD Orchestrator). Se ejecuta ante un push a main, un pull request dirigido a main o una ejecución manual (workflow_dispatch). Invoca tres workflows reutilizables mediante workflow_call, en orden: infraestructura, aplicación y observabilidad. Las dependencias needs impiden avanzar a la siguiente etapa cuando falla una etapa requerida. El grupo de concurrencia tero-${{ github.ref }} evita ejecuciones simultáneas para una misma referencia, sin cancelar la ejecución en curso.
+El pipeline integra la validación de infraestructura, los controles de
+seguridad, la construcción y el despliegue de la aplicación.
 
-**** agregar diagrama ****
+```mermaid
+flowchart TB
+    trigger["PR, push o ejecución manual"] --> infra["Terraform: fmt, init, validate, plan"]
+    infra --> mode{"¿Ejecución en main?"}
+    mode -->|"Sí, sin PR"| apply["Terraform apply"]
+    mode -->|"PR u otra rama"| scan["Git-secrets y Gitleaks"]
+    apply --> scan
+    scan --> sonar["SonarCloud"]
+    sonar --> build["Matriz: SCA, build, Trivy image"]
+    build --> condition{"¿Ejecución en main?"}
+    condition -->|"Sí, sin PR"| push["Publicación en ECR"]
+    push --> deploy["Despliegue EKS"]
+    deploy --> newman["Pruebas Newman"]
+    newman --> o11y["Validación y despliegue observabilidad"]
+    condition -->|"PR u otra rama"| validate["Validación de observabilidad"]
+```
+
+El punto de entrada es .github/workflows/orchestrator.yml (Tero CI/CD Orchestrator). Se ejecuta ante un push a main, un pull request dirigido a main o una ejecución manual (workflow_dispatch). Invoca tres workflows reutilizables mediante workflow_call, en orden: infraestructura, aplicación y observabilidad. Las dependencias needs impiden avanzar a la siguiente etapa cuando falla una etapa requerida. El grupo de concurrencia tero-${{ github.ref }} evita ejecuciones simultáneas para una misma referencia, sin cancelar la ejecución en curso.
 
 El diagrama representa el flujo exitoso entre etapas y los principales puntos de bloqueo de seguridad. La matriz debe completar sus jobs correctamente antes del despliegue. Los jobs de publicación, despliegue y pruebas contra EKS están condicionados a main y a que el evento no sea pull_request.
 
@@ -272,7 +389,7 @@ La prueba local confirma el detector y su código de salida; queda por registrar
 
 Trivy filesystem analiza los archivos de dependencias (package-lock.json, yarn.lock, go.mod, requirements.txt) antes de construir cada imagen. Trivy image analiza posteriormente los componentes detectables en la imagen resultante, incluidas librerías y paquetes del sistema operativo. Ambos controles son complementarios y preceden a la publicación en ECR.
 
-En las pruebas locales se remediaron hallazgos en path-to-regexp (checkout) y golang.org/x/text (orders). El escaneo filesystem final reportó cero hallazgos para los seis microservicios dentro de los filtros HIGH/CRITICAL con corrección disponible, excluyendo dependencias de desarrollo por defecto. Esto no implica ausencia de otras vulnerabilidades. Se recomienda mantener lockfiles consistentes con el build y revisar también vulnerabilidades de menor severidad o sin parche disponible. La ejecución final en CI debe verificarse independientemente del resultado local.
+El escaneo filesystem final reportó cero hallazgos para los seis microservicios dentro de los filtros HIGH/CRITICAL con corrección disponible, excluyendo dependencias de desarrollo por defecto. Esto no implica ausencia de otras vulnerabilidades. Se recomienda mantener lockfiles consistentes con el build y revisar también vulnerabilidades de menor severidad o sin parche disponible. 
 
 ## Configuración del despliegue y secretos
 
@@ -326,6 +443,148 @@ Las pruebas automatizadas validaron la disponibilidad del frontend (ui) y la com
 
 Se utilizó asistencia de IA generativa para estructurar el módulo de Terraform y el script en Python de la función Lambda de monitoreo en ECR, los cuales fueron revisados, adaptados y probados por el equipo
 
+## Decisiones de diseño
+
+### PostgreSQL en Amazon RDS
+
+Para la persistencia relacional de Tero elegimos **Amazon RDS con
+PostgreSQL**. La base de datos se ejecuta fuera del clúster EKS y está
+separada del ciclo de vida de los pods de la aplicación.
+
+Catalog, Cart y Orders utilizan bases de datos separadas dentro de una
+misma instancia PostgreSQL. Admin también se conecta a PostgreSQL para
+consultar la información que necesita.
+
+Esta decisión nos permitió utilizar un motor de base de datos administrado
+por AWS y reducir las tareas operativas necesarias para mantener
+PostgreSQL dentro de Kubernetes.
+
+Una alternativa era desplegar PostgreSQL como carga de trabajo en EKS
+Fargate y utilizar un volumen persistente mediante Amazon
+EFS. Esto permitiría conservar los archivos de la base de datos al
+reemplazar un pod.
+
+Sin embargo, EFS proporciona almacenamiento de archivos: el equipo
+igualmente debería desplegar y administrar PostgreSQL, incluyendo su
+configuración, mantenimiento, respaldos y recuperación. Además, en
+Fargate los volúmenes persistentes de EFS requieren aprovisionamiento
+estático.
+
+Elegimos RDS para simplificar la operación del motor de base de datos y
+mantener su persistencia separada de los pods.
+
+## Mejora pendiente: respaldos y recuperación de RDS
+
+El módulo de RDS configura un período de retención de siete días para los
+respaldos automáticos y solicita un snapshot final al destruir la instancia.
+
+Como mejora, se propone revisar la configuración de los respaldos,
+monitorear que se completen correctamente y probar la recuperación de los
+datos. También queda como mejora, configurar Terraform para crear una
+nueva instancia a partir de un snapshot existente.
+
+### EKS con Fargate
+
+Elegimos EKS con Fargate para ejecutar los microservicios en Kubernetes sin
+administrar nodos EC2 de trabajo. Esto reduce la operación de los nodos y
+permite centrarnos en los despliegues y servicios.
+
+Como contrapartida, debimos adaptar componentes y permisos a las
+restricciones de Fargate y de AWS Academy. Por ejemplo, el AWS Load Balancer
+Controller utiliza credenciales temporales del laboratorio que deben
+renovarse.
+
+### GitHub Flow y protección de la rama principal
+
+*main → rama de trabajo → PR con controles → main*
+
+Adoptamos GitHub Flow para mantener un proceso de trabajo sencillo,
+adecuado a un equipo pequeño. Las tareas se desarrollan en ramas de corta
+duración y se integran a `main` mediante pull requests.
+
+La rama principal está protegida y los cambios deben cumplir los controles
+configurados antes de integrarse, incluidos el análisis de secretos y el
+análisis de Sonar. 
+
+## Seguridad integrada en CI/CD
+
+Integramos controles en GitHub Actions para detectar problemas durante el
+desarrollo y antes del despliegue:
+
+- Gitleaks y git-secrets para la detección de posibles secretos.
+- SonarCloud para el análisis de código y calidad.
+- Trivy para el análisis de dependencias e imágenes.
+- Newman para pruebas funcionales y de integración después del despliegue.
+
+Los criterios concretos de bloqueo y el alcance de cada herramienta se
+detallan en la sección de CI/CD. El análisis de infraestructura se ejecuta
+antes de los controles de aplicación; por lo tanto, un fallo posterior de
+seguridad no revierte un `terraform apply` ya ejecutado.
+
+## Servicio Serverles
+
+Elegimos implementar el módulo Terraform `modules/ecr-security` configura una función AWS Lambda en Python 3.12 para monitorear vulnerabilidades de las imágenes almacenadas en Amazon ECR. Su objetivo es detectar hallazgos después de la publicación y enviar alertas; este monitoreo complementa los escaneos de Trivy del pipeline y no actúa como gate previo al despliegue.
+
+```mermaid
+flowchart TB
+    schedule["EventBridge: cada día"] -->|"RESCAN_ALL"| lambda["Lambda de seguridad"]
+    lambda -->|"Solicita escaneo"| ecr["Amazon ECR"]
+    ecr -->|"Evento de escaneo"| event["EventBridge"]
+    event --> lambda
+    lambda -->|"HIGH o CRITICAL"| sns["SNS"]
+    sns --> mail["Correo del equipo"]
+    lambda -. "Registros de ejecución" .-> logs["CloudWatch Logs"]
+```
+
+El monitoreo continuo de vulnerabilidades en las imágenes de contenedor se aprovisiona mediante el módulo *ECR-SECURITY de Terraform* y se ejecuta en la función AWS Lambda *tero-dev-ecr-security-monitor* (ecr_security_monitor.py) en us-east-1, disparada por *EventBridge[cite: 2]. El código en Python de la función fue desarrollado con apoyo de **IA generativa*.
+
+---
+
+### Funcionamiento
+
+La función opera en dos flujos según el evento recibido:
+
+* *Re-escaneo programado (action: "RESCAN_ALL"):* Busca la imagen más reciente por cada microservicio configurado en SERVICES dentro del repositorio ECR_REPO_NAME y solicita un nuevo escaneo en Amazon ECR (start_image_scan), manejando LimitExceededException cuando ya se alcanzó el límite de re-escaneo de 24 horas.
+* *Evaluación de escaneo completado (ECR Image Scan):* Revisa el conteo de hallazgos (finding-severity-counts) y, si detecta vulnerabilidades CRITICAL o HIGH (critical > 0 o high > 0), publica una notificación en *Amazon SNS* (SNS_TOPIC_ARN) indicando el microservicio, repositorio, tag, cantidades por severidad y los pasos de remediación (revisar el CVE en ECR, actualizar en ./src/<servicio> y hacer commit/PR a main para validar con Trivy y desplegar vía GitHub Actions).
+
+---
+
+### Infraestructura y Configuración
+
+* *Módulo Terraform (ECR-SECURITY):* Aprovisiona y configura la infraestructura asociada al monitoreo de seguridad en ECR (incluyendo la función Lambda tero-dev-ecr-security-monitor, las reglas de *EventBridge* y los recursos/permisos correspondientes).
+* *Variables de entorno:* SNS_TOPIC_ARN, ECR_REPO_NAME y SERVICES (lista separada por comas, por ejemplo ui,catalog,cart,checkout,orders,admin).
+* *Desencadenadores:* Reglas de *EventBridge* configuradas para invocar la función tanto de forma programada (RESCAN_ALL) como ante eventos de finalización de escaneo de imágenes en ECR.
+
+## Observabilidad (o11y)
+
+El clúster cuenta con un stack de observabilidad desplegado en el namespace observability sobre *EKS Fargate* para centralizar *métricas, **logs* y *trazas*, junto con dashboards listos en Grafana.
+
+---
+
+### Herramientas Utilizadas
+
+* *Grafana:* Visualización centralizada de métricas, logs y trazas, con datasources configurados y dashboards cargados automáticamente en la carpeta *EKS o11y*.
+* *Prometheus:* Recolección y consulta de métricas del clúster y de los servicios.
+* *kube-state-metrics:* Expone métricas del estado de los recursos de Kubernetes (fases de pods, reinicios de contenedores, deployments y réplicas) hacia Prometheus, lo que permite monitorear el estado de los pods en EKS Fargate sin depender de agentes en el host.
+* *Loki:* Almacenamiento y consulta de logs de los pods del clúster.
+* *Grafana Alloy:* Colector que toma los logs de los pods para enviarlos a Loki y recibe trazas OTLP para reenviarlas a Jaeger.
+* *Jaeger:* Plataforma para buscar y visualizar trazas distribuidas.
+* *Log Generator:* Componente auxiliar que genera logs de prueba para validar la ingesta y visualización en Loki y Grafana.
+
+---
+
+### Dashboards
+
+Los dashboards se cargan automáticamente en Grafana dentro de la carpeta *EKS o11y* con refresco cada 15s:
+
+1. *Observability Stack Overview (observability-stack.json):*
+   * Muestra los pods en ejecución (Running) por namespace, el total de pods activos y los que están en estados problemáticos (Pending, Failed o Unknown).
+   * Incluye un visor de logs del namespace observability desde Loki y una tabla con trazas recientes de Jaeger.
+
+2. *Tero Workloads & Logs (demo-app.json):*
+   * Enfocado en los servicios del namespace tero.
+   * Muestra los pods en ejecución por pod, los reinicios de contenedores y un visor con los logs de tero desde Loki.
+
 ### Destruir la infraestructura
 
 Verificar previamente la cuenta AWS (aws sts get-caller-identity) y el contexto Kubernetes (kubectl config current-context). Conservar el backend remoto y no continuar si el estado no corresponde a Tero. Si cambió la configuración del backend, verificar bucket, clave y región antes de usar terraform init -reconfigure.
@@ -349,5 +608,4 @@ terraform plan -destroy -out=destroy.tfplan
 terraform show destroy.tfplan
 terraform apply destroy.tfplan```
 
-agregar Snapshot db
 
