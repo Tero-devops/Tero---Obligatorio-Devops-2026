@@ -8,3 +8,4 @@ resources:
   - manifests/loki.yaml
   - manifests/log-generator.yaml
   - manifests/alloy.yaml
+  - manifests/jaeger.yaml
