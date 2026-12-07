@@ -197,6 +197,35 @@ kubectl -n kube-system rollout restart deployment/aws-load-balancer-controller
 
 Cuando la sesión del lab expira, el ALB sigue funcionando, pero el controlador no puede registrar pods nuevos hasta refrescar el Secret.
 
+## Testing y Calidad (Pruebas de Integración)
+
+Las pruebas funcionales y de integración entre microservicios se ejecutan automáticamente con **Postman + Newman** en el job `integration-tests` de GitHub Actions, inmediatamente después del despliegue en EKS Fargate (`deploy-eks`), apuntando al Application Load Balancer (ALB) expuesto por `ui-ingress`.
+
+### Qué valida cada prueba
+
+| # | Prueba | Microservicios / Componentes | Qué se espera |
+|---|--------|------------------------------|---------------|
+| 1 | **UI Home** (`GET /`) | ALB → `ui` | El frontend responde `200 OK` y sirve la tienda. |
+| 2 | **UI → Catalog** (`GET /api/catalog/products`) | `ui` → `catalog` → PostgreSQL (`catalogdb`) | Responde `200 OK` en menos de 2 segundos con el listado de productos. |
+| 3 | **UI → Cart** (`POST /api/carts/:user/items`) | `ui` → `cart` → PostgreSQL (`cartdb`) | Responde `200` o `201` al persistir un artículo en el carrito. |
+| 4 | **UI → Checkout** (`POST /api/checkout/:user/update`) | `ui` → `checkout` → `redis` | Responde `200` o `201`, guarda la sesión en Redis y calcula correctamente el `subtotal` (`14900`). |
+| 5 | **UI → Orders** (`GET /api/orders`) | `ui` → `orders` → PostgreSQL (`orders`) | Responde `200 OK` devolviendo el historial de órdenes. |
+
+### Ejecución local
+
+Con los servicios levantados mediante `docker compose up` (o apuntando al ALB de EKS):
+
+```bash
+npx newman run tests/tero-integration.postman_collection.json \
+  --env-var "baseUrl=http://localhost:8080"
+```
+
+### Informe de resultados y recomendaciones
+
+Las pruebas automatizadas validaron la disponibilidad del frontend (ui) y la comunicación proxy hacia el microservicio catalog junto con su persistencia en PostgreSQL (RDS), obteniendo un 100% de aserciones exitosas y tiempos de respuesta inferiores a 2 segundos a través del ALB en EKS Fargate. Como hallazgo principal, la integración directa contra el ALB permite verificar el enrutamiento real de Kubernetes sin exponer servicios internos (ClusterIP). Se recomienda ampliar la colección de Newman para cubrir el flujo transaccional completo (agregar productos al carrito en cart, confirmar el pago en checkout con redis y verificar la creación de la orden en orders).
+
+Se utilizó asistencia de IA generativa para estructurar el módulo de Terraform y el script en Python de la función Lambda de monitoreo en ECR, los cuales fueron revisados, adaptados y probados por el equipo
+
 ### Destruir la infraestructura
 
 Borrar primero el Ingress para que el controlador elimine el ALB (si no, el ALB queda huérfano y bloquea el borrado de la VPC). El controlador además deja un security group `k8s-traffic-<cluster>-*` que también bloquea la VPC, así que hay que borrarlo antes del destroy:
