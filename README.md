@@ -559,6 +559,9 @@ La función opera en dos flujos según el evento recibido:
 
 El clúster cuenta con un stack de observabilidad desplegado en el namespace observability sobre *EKS Fargate* para centralizar *métricas, **logs* y *trazas*, junto con dashboards listos en Grafana.
 
+(Usuario "admin")
+(Password: kubectl get secret grafana-admin -n observability -o jsonpath='{.data.password}' | base64 -d; echo)
+
 ---
 
 ### Herramientas Utilizadas
