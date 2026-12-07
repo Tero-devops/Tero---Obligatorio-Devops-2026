@@ -47,9 +47,9 @@ variable "kubernetes_version" {
   default     = "1.35"
 }
 
-variable "alert_email" {
-  description = "Email para recibir notificaciones de seguridad desde SNS"
-  type        = string
+variable "alert_emails" {
+  description = "Correos para recibir alertas de seguridad desde SNS"
+  type        = set(string)
 }
 
 # En .tfvars (dev.tfvars, test.tfvars, prod.tfvars)
