@@ -1,0 +1,135 @@
+{
+  "info": {
+    "name": "Tero Integration Tests",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "item": [
+    {
+      "name": "1. UI Home - Status 200",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "pm.test('La tienda UI responde 200 OK', () => {",
+              "    pm.response.to.have.status(200);",
+              "});"
+            ],
+            "type": "text/javascript"
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/"
+      }
+    },
+    {
+      "name": "2. UI -> Catalog (Listar productos)",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "pm.test('Catalog responde 200 vía UI proxy', () => {",
+              "    pm.response.to.have.status(200);",
+              "});",
+              "pm.test('Devuelve lista de productos en menos de 2s', () => {",
+              "    pm.expect(pm.response.responseTime).to.be.below(2000);",
+              "});"
+            ],
+            "type": "text/javascript"
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/api/catalog/products"
+      }
+    },
+    {
+      "name": "3. UI -> Cart (Agregar artículo)",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "pm.test('Cart responde 200 o 201 al agregar item', () => {",
+              "    pm.expect(pm.response.code).to.be.oneOf([200, 201]);",
+              "});"
+            ],
+            "type": "text/javascript"
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\"itemId\":\"d4edfedb-dbe9-4dd9-aae8-009489394955\",\"quantity\":1,\"unitPrice\":14900}"
+        },
+        "url": "{{baseUrl}}/api/carts/user-newman-test/items"
+      }
+    },
+    {
+      "name": "4. UI -> Checkout (Actualizar sesión en Redis)",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "pm.test('Checkout responde 200 o 201', () => {",
+              "    pm.expect(pm.response.code).to.be.oneOf([200, 201]);",
+              "});",
+              "pm.test('Calcula subtotal correctamente', () => {",
+              "    const json = pm.response.json();",
+              "    pm.expect(json.subtotal).to.eql(14900);",
+              "});"
+            ],
+            "type": "text/javascript"
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\"items\":[{\"id\":\"d4edfedb-dbe9-4dd9-aae8-009489394955\",\"name\":\"Auriculares Inalámbricos\",\"price\":14900,\"quantity\":1}]}"
+        },
+        "url": "{{baseUrl}}/api/checkout/user-newman-test/update"
+      }
+    },
+    {
+      "name": "5. UI -> Orders (Consultar órdenes)",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "pm.test('Orders responde 200 vía UI proxy', () => {",
+              "    pm.response.to.have.status(200);",
+              "});"
+            ],
+            "type": "text/javascript"
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/api/orders"
+      }
+    }
+  ]
+}
