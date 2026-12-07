@@ -11,6 +11,27 @@ Tero es una tienda en línea basada en microservicios. Permite explorar un catá
 
 ## Inicio rápido
 
+# Configuración de credenciales para el entorno local
+
+Para ejecutar Tero localmente, es necesario generar un archivo `.env` en la raíz del repositorio. El siguiente comando genera credenciales aleatorias y restringe los permisos del archivo, evitando sobrescribir una configuración existente:
+
+```bash
+(
+  umask 077
+  set -o noclobber
+  cat > .env <<EOF
+DB_PASSWORD=$(openssl rand -hex 24)
+ADMIN_USERNAME=admin
+ADMIN_PASSWORD=$(openssl rand -hex 16)
+ADMIN_JWT_SECRET=$(openssl rand -hex 32)
+EOF
+)
+```
+
+El archivo `.env` está excluido del control de versiones mediante `.gitignore`. El archivo `.env.example` documenta las variables requeridas sin exponer sus valores sensibles.
+
+Las credenciales generadas son exclusivamente para el entorno de desarrollo local. En AWS, las credenciales se gestionan mediante GitHub Actions Secrets, AWS Secrets Manager y Kubernetes Secrets.
+
 ```bash
 docker compose up --build
 ```
@@ -19,8 +40,6 @@ docker compose up --build
 |----------|-----------------------|
 | Tienda   | http://localhost:8080 |
 | Admin    | http://localhost:8081 |
-
-Credenciales del admin por defecto: `admin` / `admin`
 
 ## Comandos útiles
 
@@ -137,7 +156,7 @@ docker compose logs -f <servicio>
 |----------------------------------------|-----------------------|------------------|
 | `RETAIL_CATALOG_PERSISTENCE_PROVIDER`  | Tipo de persistencia  | `postgres`       |
 | `RETAIL_CATALOG_PERSISTENCE_ENDPOINT`  | Host:Puerto de la DB  | `db:5432`        |
-| `DB_PASSWORD`                          | Contraseña PostgreSQL | `retailpassword` |
+| `DB_PASSWORD`                          | Contraseña PostgreSQL | `«Obligatoria, sin valor por defecto»` |
 
 ### Checkout
 | Variable                                   | Descripción              | Default               |
@@ -149,9 +168,7 @@ docker compose logs -f <servicio>
 ### Admin
 | Variable            | Descripción                | Default                   |
 |---------------------|----------------------------|---------------------------|
-| `ADMIN_USERNAME`    | Usuario administrador      | `admin`                   |
-| `ADMIN_PASSWORD`    | Contraseña administrador   | `admin`                   |
-| `ADMIN_JWT_SECRET`  | Secreto para tokens JWT    | `change-me-in-production` |
+| `ADMIN_JWT_SECRET`  | Secreto para tokens JWT    | `«Obligatoria, sin valor por defecto»` |
 
 ---
 
@@ -197,11 +214,94 @@ kubectl -n kube-system rollout restart deployment/aws-load-balancer-controller
 
 Cuando la sesión del lab expira, el ALB sigue funcionando, pero el controlador no puede registrar pods nuevos hasta refrescar el Secret.
 
-## Testing y Calidad (Pruebas de Integración)
+### CI/CD y DevSecOps con GitHub Actions
+
+*Orquestación de workflows*
+
+El punto de entrada es .github/workflows/orchestrator.yml (Tero CI/CD Orchestrator). Se ejecuta ante un push a main, un pull request dirigido a main o una ejecución manual (workflow_dispatch). Invoca tres workflows reutilizables mediante workflow_call, en orden: infraestructura, aplicación y observabilidad. Las dependencias needs impiden avanzar a la siguiente etapa cuando falla una etapa requerida. El grupo de concurrencia tero-${{ github.ref }} evita ejecuciones simultáneas para una misma referencia, sin cancelar la ejecución en curso.
+
+**** agregar diagrama ****
+
+El diagrama representa el flujo exitoso entre etapas y los principales puntos de bloqueo de seguridad. La matriz debe completar sus jobs correctamente antes del despliegue. Los jobs de publicación, despliegue y pruebas contra EKS están condicionados a main y a que el evento no sea pull_request.
+
+| Etapa | Pull request a `main` | Push a `main` o ejecución manual en `main` |
+|---|---|---|
+| Infraestructura | Formato, init, validate, plan y comentario del plan en PR | Formato, init, validate, plan y apply |
+| Secret Scanning y SonarCloud | Sí | Sí |
+| SCA, build y escaneo de imágenes | Sí | Sí |
+| Publicación ECR, despliegue EKS y Newman | No | Sí |
+| Validación de observabilidad | Sí | Sí |
+| Despliegue Grafana | No | Sí |
+
+La ejecución manual desde otra rama realiza las validaciones, sin publicación ni despliegue. La infraestructura se procesa antes del análisis de aplicación; por tanto, un fallo de seguridad de la aplicación bloquea sus etapas posteriores, pero no revierte un terraform apply ya ejecutado.
+
+| Control | Herramienta y alcance | Criterio de bloqueo |
+|---|---|---|
+| Secret Scanning | `git-secrets --register-aws` y `--scan -r`; patrones AWS | Hallazgo detectado: salida no exitosa |
+| Secret Scanning | Gitleaks v8.30.1, `dir /repo/src`, reglas por defecto y `.gitleaks.toml` | Hallazgo detectado: `--exit-code 1` |
+| Secret Scanning histórico | Gitleaks `git /repo`, historial completo disponible mediante `fetch-depth: 0`; excepciones específicas en `.gitleaksignore` | Hallazgo no excluido: salida no exitosa |
+| SAST y calidad | SonarCloud, job `sonar`, después de `secret-scan` | El fallo del job bloquea el build; el bloqueo por Quality Gate requiere verificar la configuración efectiva de SonarCloud |
+| SCA | Trivy `fs`, dependencias de cada microservicio antes del build | CVE HIGH o CRITICAL con corrección disponible (`ignore-unfixed: true`, `exit-code: 1`) |
+| Container Image Scanning | Trivy sobre cada imagen construida, paquetes OS y librerías | Mismo criterio HIGH/CRITICAL con corrección disponible |
+| Pruebas de integración | Newman contra la URL del ALB, después de desplegar | Fallo de Newman impide avanzar a observabilidad |
+
+## Secret Scanning: ajuste de reglas y resultados
+
+Durante la implementación del Secret Scanning identificamos falsos negativos en las reglas predeterminadas de Gitleaks. Adaptamos la configuración mediante una regla personalizada (tero-hardcoded-secret-fallback) en .gitleaks.toml, que detecta credenciales hardcodeadas utilizadas como valores alternativos de variables de entorno en JavaScript/TypeScript (process.env con || o ??). Conservamos las reglas originales mediante [extend] y useDefault = true.
+
+Conservamos las reglas originales y validamos experimentalmente la mejora: pasamos de cero hallazgos a tres credenciales detectadas, obteniendo un código de salida 1 que permite bloquear el pipeline. Los hallazgos corresponden al secreto JWT, la contraseña administrativa y la contraseña PostgreSQL en src/admin/src/app.ts. No se reproducen sus valores en los informes: --redact oculta los secretos en la salida.
+
+| Prueba local | Hallazgos | Resultado |
+|---|---:|---|
+| Gitleaks filesystem con reglas predeterminadas | 0 | No detectó los fallbacks identificados |
+| Gitleaks filesystem con configuración personalizada | 3 | Código de salida 1 |
+
+Reproducción local desde la raíz del repositorio:
+
+```sudo docker run --rm \
+  -v "$PWD:/repo:ro" \
+  zricethezav/gitleaks:v8.30.1 \
+  dir /repo/src --config /repo/.gitleaks.toml \
+  --redact --exit-code 1 -v
+  echo "Exit code: $?"
+```
+
+La prueba local confirma el detector y su código de salida; queda por registrar evidencia del bloqueo en GitHub Actions y de la remediación de los fallbacks. La regla personalizada se carga explícitamente en el escaneo de código fuente; el paso histórico mantiene su comando y sus exclusiones existentes. La regla no cubre todos los patrones de credenciales ni todos los lenguajes. Se recomienda eliminar valores alternativos sensibles, exigir las variables necesarias al iniciar la aplicación y rotar cualquier credencial real expuesta.
+
+## SCA y escaneo de imágenes
+
+Trivy filesystem analiza los archivos de dependencias (package-lock.json, yarn.lock, go.mod, requirements.txt) antes de construir cada imagen. Trivy image analiza posteriormente los componentes detectables en la imagen resultante, incluidas librerías y paquetes del sistema operativo. Ambos controles son complementarios y preceden a la publicación en ECR.
+
+En las pruebas locales se remediaron hallazgos en path-to-regexp (checkout) y golang.org/x/text (orders). El escaneo filesystem final reportó cero hallazgos para los seis microservicios dentro de los filtros HIGH/CRITICAL con corrección disponible, excluyendo dependencias de desarrollo por defecto. Esto no implica ausencia de otras vulnerabilidades. Se recomienda mantener lockfiles consistentes con el build y revisar también vulnerabilidades de menor severidad o sin parche disponible. La ejecución final en CI debe verificarse independientemente del resultado local.
+
+## Configuración del despliegue y secretos
+
+| Tipo | Nombre | Uso |
+|---|---|---|
+| Secret | `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `AWS_SESSION_TOKEN` | Credenciales temporales AWS Academy; Terraform, ECR, EKS y Grafana |
+| Secret | `SONAR_TOKEN` | Autenticación del análisis SonarCloud |
+| Secret | `ADMIN_USERNAME`, `ADMIN_PASSWORD`, `ADMIN_JWT_SECRET` | Autenticación de Admin en Kubernetes |
+| Secret | `GRAFANA_ADMIN_PASSWORD` | Contraseña de Grafana; si no existe Secret previo y no se proporciona, el script genera una |
+| Variable | `AWS_REGION` | Región utilizada por los jobs de aplicación |
+| Variable | `RDS_IDENTIFIER` | Identificador de la instancia RDS |
+
+Los workflows reutilizables reciben los secretos con secrets: inherit. Los scripts de .github/scripts/ preparan los recursos del despliegue:
+
+| Script | Responsabilidad |
+|---|---|
+| `setup-catalog-db.sh` | Consulta endpoint y secreto administrado de RDS en AWS Secrets Manager; crea ConfigMaps y `rds-db-secret` con archivos temporales protegidos |
+| `setup-cart-db.sh` | Crea el ConfigMap con el host de RDS para Cart |
+| `setup-db-rds.sh` | Valida ConfigMap y Secret, crea el ConfigMap SQL y ejecuta el Job `init-rds-db`, esperando su finalización |
+| `admin-db.sh` | Configura endpoint, certificado CA de RDS y `admin-auth-secret` a partir de los secretos de GitHub |
+| `deploy-o11y.sh` | Aplica Kustomize de observabilidad, configura el Secret de Grafana, verifica rollout y salud HTTP en el ALB compartido |
+
+Las imágenes de los seis microservicios se identifican en ECR mediante tero-web-app:<servicio>-<github.sha>. El job de despliegue utiliza esas etiquetas para aplicar los manifiestos y verifica los rollouts. La URL del ALB se transmite a Newman mediante el output alb_url. Grafana se despliega posteriormente en observability y comparte el ALB de Tero mediante IngressGroup, bajo /grafana/.
+
+### Testing y Calidad (Pruebas de Integración)
 
 Las pruebas funcionales y de integración entre microservicios se ejecutan automáticamente con **Postman + Newman** en el job `integration-tests` de GitHub Actions, inmediatamente después del despliegue en EKS Fargate (`deploy-eks`), apuntando al Application Load Balancer (ALB) expuesto por `ui-ingress`.
 
-### Qué valida cada prueba
+## Qué valida cada prueba
 
 | # | Prueba | Microservicios / Componentes | Qué se espera |
 |---|--------|------------------------------|---------------|
@@ -211,7 +311,7 @@ Las pruebas funcionales y de integración entre microservicios se ejecutan autom
 | 4 | **UI → Checkout** (`POST /api/checkout/:user/update`) | `ui` → `checkout` → `redis` | Responde `200` o `201`, guarda la sesión en Redis y calcula correctamente el `subtotal` (`14900`). |
 | 5 | **UI → Orders** (`GET /api/orders`) | `ui` → `orders` → PostgreSQL (`orders`) | Responde `200 OK` devolviendo el historial de órdenes. |
 
-### Ejecución local
+# Ejecución local
 
 Con los servicios levantados mediante `docker compose up` (o apuntando al ALB de EKS):
 
@@ -228,13 +328,23 @@ Se utilizó asistencia de IA generativa para estructurar el módulo de Terraform
 
 ### Destruir la infraestructura
 
-Borrar primero el Ingress para que el controlador elimine el ALB (si no, el ALB queda huérfano y bloquea el borrado de la VPC). El controlador además deja un security group `k8s-traffic-<cluster>-*` que también bloquea la VPC, así que hay que borrarlo antes del destroy:
+Verificar previamente la cuenta AWS (aws sts get-caller-identity) y el contexto Kubernetes (kubectl config current-context). Conservar el backend remoto y no continuar si el estado no corresponde a Tero. Si cambió la configuración del backend, verificar bucket, clave y región antes de usar terraform init -reconfigure.
 
-```bash
+Borrar primero el Ingress para que el controlador elimine el ALB (si no, el ALB queda huérfano y bloquea el borrado de la VPC). El controlador además deja un security group k8s-traffic-<cluster>-* que también bloquea la VPC, así que hay que borrarlo antes del destroy:
+
+```kubectl delete ingress grafana-ingress -n observability --ignore-not-found
 kubectl delete -f k8s/03-ingress.yaml
 # esperar a que el ALB desaparezca: aws elbv2 describe-load-balancers
+# Verificar cuenta, VPC y grupo exacto antes de eliminar un SG residual.
 aws ec2 describe-security-groups --filters Name=group-name,Values='k8s-traffic-*' \
-  --query 'SecurityGroups[].GroupId' --output text | xargs -n1 aws ec2 delete-security-group --group-id
-cd infra && terraform destroy
-```
-Se utilizó asistencia de IA generativa para estructurar el módulo de Terraform y el script en Python de la función Lambda de monitoreo en ECR, los cuales fueron revisados, adaptados y probados por el equipo
+  --query 'SecurityGroups[].{Id:GroupId,Vpc:VpcId,Name:GroupName}' --output table
+# Solo si se confirmó que pertenece a Tero y ya no está en uso:
+# aws ec2 delete-security-group --group-id <ID_VERIFICADO>
+cd infra
+terraform init
+terraform workspace show
+terraform state list
+# Confirmar cuenta, backend, workspace y recursos antes de aplicar.
+terraform plan -destroy -out=destroy.tfplan
+terraform show destroy.tfplan
+terraform apply destroy.tfplan```

@@ -10,13 +10,25 @@ const app = express();
 app.use(express.json());
 app.use(cookieParser());
 
-const JWT_SECRET   = process.env.ADMIN_JWT_SECRET;
-const ADMIN_USER   = process.env.ADMIN_USERNAME      || 'admin';
-const ADMIN_PASS   = process.env.ADMIN_PASSWORD;
-const DB_HOST      = process.env.DB_HOST             || 'db';
-const DB_PORT      = parseInt(process.env.DB_PORT    || '5432');
-const DB_USER      = process.env.DB_USER             || 'retail_user';
-const DB_PASS      = process.env.DB_PASSWORD;
+function requireEnv(name: string): string {
+    const value = process.env[name];
+
+    if (!value || !value.trim()) {
+        throw new Error(`Missing required environment variable: ${name}`);
+    }
+
+    return value;
+}
+
+const JWT_SECRET = requireEnv('ADMIN_JWT_SECRET');
+const ADMIN_USER = requireEnv('ADMIN_USERNAME');
+const ADMIN_PASS = requireEnv('ADMIN_PASSWORD');
+
+const DB_HOST = process.env.DB_HOST || 'db';
+const DB_PORT = parseInt(process.env.DB_PORT || '5432', 10);
+const DB_USER = requireEnv('DB_USER');
+const DB_PASS = requireEnv('DB_PASSWORD');
+
 const caPath = process.env.NODE_EXTRA_CA_CERTS || '/etc/rds-certs/rds-ca.pem';
 const sslMode = process.env.PGSSLMODE || 'disable';
 
