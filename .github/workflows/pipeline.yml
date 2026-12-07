@@ -63,6 +63,17 @@ jobs:
         with:
           fetch-depth: 0
 
+      - name: SCA - Análisis de dependencias
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25
+        with:
+            scan-type: 'fs'
+            scan-ref: './src/${{ matrix.service }}'
+            scanners: 'vuln'
+            format: 'table'
+            exit-code: '1'
+            ignore-unfixed: true
+            severity: 'CRITICAL,HIGH'
+
       - name: Build imagen
         env:
           SERVICE: ${{ matrix.service }}
