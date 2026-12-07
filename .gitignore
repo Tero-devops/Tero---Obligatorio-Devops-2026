@@ -31,3 +31,7 @@ tfplan
 
 # Reportes de Trivy locales
 trivy/
+
+.env
+.env.*
+!.env.example

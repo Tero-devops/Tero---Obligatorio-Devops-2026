@@ -11,6 +11,27 @@ Tero es una tienda en línea basada en microservicios. Permite explorar un catá
 
 ## Inicio rápido
 
+# Configuración de credenciales para el entorno local
+
+Para ejecutar Tero localmente, es necesario generar un archivo `.env` en la raíz del repositorio. El siguiente comando genera credenciales aleatorias y restringe los permisos del archivo, evitando sobrescribir una configuración existente:
+
+```bash
+(
+  umask 077
+  set -o noclobber
+  cat > .env <<EOF
+DB_PASSWORD=$(openssl rand -hex 24)
+ADMIN_USERNAME=admin
+ADMIN_PASSWORD=$(openssl rand -hex 16)
+ADMIN_JWT_SECRET=$(openssl rand -hex 32)
+EOF
+)
+```
+
+El archivo `.env` está excluido del control de versiones mediante `.gitignore`. El archivo `.env.example` documenta las variables requeridas sin exponer sus valores sensibles.
+
+Las credenciales generadas son exclusivamente para el entorno de desarrollo local. En AWS, las credenciales se gestionan mediante GitHub Actions Secrets, AWS Secrets Manager y Kubernetes Secrets.
+
 ```bash
 docker compose up --build
 ```
@@ -19,8 +40,6 @@ docker compose up --build
 |----------|-----------------------|
 | Tienda   | http://localhost:8080 |
 | Admin    | http://localhost:8081 |
-
-Credenciales del admin por defecto: `admin` / `admin`
 
 ## Comandos útiles
 
@@ -137,7 +156,7 @@ docker compose logs -f <servicio>
 |----------------------------------------|-----------------------|------------------|
 | `RETAIL_CATALOG_PERSISTENCE_PROVIDER`  | Tipo de persistencia  | `postgres`       |
 | `RETAIL_CATALOG_PERSISTENCE_ENDPOINT`  | Host:Puerto de la DB  | `db:5432`        |
-| `DB_PASSWORD`                          | Contraseña PostgreSQL | `retailpassword` |
+| `DB_PASSWORD`                          | Contraseña PostgreSQL | `«Obligatoria, sin valor por defecto»` |
 
 ### Checkout
 | Variable                                   | Descripción              | Default               |
@@ -149,9 +168,7 @@ docker compose logs -f <servicio>
 ### Admin
 | Variable            | Descripción                | Default                   |
 |---------------------|----------------------------|---------------------------|
-| `ADMIN_USERNAME`    | Usuario administrador      | `admin`                   |
-| `ADMIN_PASSWORD`    | Contraseña administrador   | `admin`                   |
-| `ADMIN_JWT_SECRET`  | Secreto para tokens JWT    | `change-me-in-production` |
+| `ADMIN_JWT_SECRET`  | Secreto para tokens JWT    | `«Obligatoria, sin valor por defecto»` |
 
 ---
 
@@ -246,7 +263,8 @@ Reproducción local desde la raíz del repositorio:
   zricethezav/gitleaks:v8.30.1 \
   dir /repo/src --config /repo/.gitleaks.toml \
   --redact --exit-code 1 -v
-echo "Exit code: $?"```
+  echo "Exit code: $?"
+```
 
 La prueba local confirma el detector y su código de salida; queda por registrar evidencia del bloqueo en GitHub Actions y de la remediación de los fallbacks. La regla personalizada se carga explícitamente en el escaneo de código fuente; el paso histórico mantiene su comando y sus exclusiones existentes. La regla no cubre todos los patrones de credenciales ni todos los lenguajes. Se recomienda eliminar valores alternativos sensibles, exigir las variables necesarias al iniciar la aplicación y rotar cualquier credencial real expuesta.
 
