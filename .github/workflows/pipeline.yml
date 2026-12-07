@@ -310,7 +310,7 @@ jobs:
           node-version: '22'
 
       - name: Instalar Newman
-        run: npm install -g newman
+        run: npm install -g --ignore-scripts newman@7bdec056f4b775f5b095634b5dce0c717339afd6
 
       - name: Ejecutar pruebas de integración contra el ALB
         run: |
