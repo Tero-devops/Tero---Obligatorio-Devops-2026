@@ -158,7 +158,8 @@ spec:
           configMap:
             name: grafana-dashboard-provider
         - name: dashboards
-          emptyDir: {}
+          configMap:
+          name: grafana-dashboards
 ---
 apiVersion: v1
 kind: Service
