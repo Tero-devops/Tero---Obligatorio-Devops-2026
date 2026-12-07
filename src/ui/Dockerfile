@@ -26,6 +26,7 @@ RUN apk add --no-cache --upgrade \
     busybox \
     busybox-binsh \
     ssl_client \
+    zlib \
     && addgroup -S appgroup \
     && adduser -S -G appgroup appuser
 

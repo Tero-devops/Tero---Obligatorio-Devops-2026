@@ -10,4 +10,7 @@ kubernetes_version = "1.35"
 
 app_name = "tero-web-app"
 
-alert_email = "liacolo@gmail.com"
+alert_emails = [
+  "liacolo87@gmail.com",
+  "rodriguezzuninop@gmail.com"
+]
