@@ -64,13 +64,19 @@ jobs:
           fetch-depth: 0
 
       - name: Build imagen
-        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc
-        with:
-          context: ./src/${{ matrix.service }}
-          file: ./src/${{ matrix.service }}/Dockerfile
-          push: false
-          load: true
-          tags: tero-github-actions:${{ github.sha }}
+        env:
+          SERVICE: ${{ matrix.service }}
+          IMAGE_TAG: ${{ github.sha }}
+        run: |
+          docker build \
+            --platform linux/amd64 \
+            --provenance=false \
+            --sbom=false \
+            --label "git.sha=$IMAGE_TAG" \
+            --label "git.branch=$GITHUB_REF_NAME" \
+            --label "build.date=$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
+            -t "tero-github-actions:$IMAGE_TAG" \
+            "./src/$SERVICE"
 
       - name: Scan Trivy
         #if: ${{ false }} # Desactivado temporalmente
@@ -105,7 +111,7 @@ jobs:
           IMAGE_TAG: ${{ github.sha }}
         run: |
           docker tag "tero-github-actions:$IMAGE_TAG" "$REGISTRY/tero-web-app:$SERVICE-$IMAGE_TAG"
-          docker push "$REGISTRY/tero-web-app:$SERVICE-$IMAGE_TAG"
+          docker push --platform linux/amd64 "$REGISTRY/tero-web-app:$SERVICE-$IMAGE_TAG"
     
   deploy-eks:
     name: Deploy de Tero a EKS
