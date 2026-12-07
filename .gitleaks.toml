@@ -1,0 +1,10 @@
+title = "Tero Secret Scanning"
+
+[extend]
+useDefault = true
+
+[[rules]]
+id = "tero-hardcoded-secret-fallback"
+description = "Hardcoded fallback for sensitive environment variables"
+regex = '''(?i)process\.env\.[A-Z0-9_]*(PASSWORD|PASS|SECRET|TOKEN|API_KEY|PRIVATE_KEY)[A-Z0-9_]*\s*(\|\||\?\?)\s*["']([^"']+)["']'''
+secretGroup = 3
