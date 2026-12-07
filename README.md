@@ -218,6 +218,13 @@ Con los servicios levantados mediante `docker compose up` (o apuntando al ALB de
 ```bash
 npx newman run tests/tero-integration.postman_collection.json \
   --env-var "baseUrl=http://localhost:8080"
+```
+
+### Informe de resultados y recomendaciones
+
+Las pruebas automatizadas validaron la disponibilidad del frontend (ui) y la comunicación proxy hacia el microservicio catalog junto con su persistencia en PostgreSQL (RDS), obteniendo un 100% de aserciones exitosas y tiempos de respuesta inferiores a 2 segundos a través del ALB en EKS Fargate. Como hallazgo principal, la integración directa contra el ALB permite verificar el enrutamiento real de Kubernetes sin exponer servicios internos (ClusterIP). Se recomienda ampliar la colección de Newman para cubrir el flujo transaccional completo (agregar productos al carrito en cart, confirmar el pago en checkout con redis y verificar la creación de la orden en orders).
+
+Se utilizó asistencia de IA generativa para estructurar el módulo de Terraform y el script en Python de la función Lambda de monitoreo en ECR, los cuales fueron revisados, adaptados y probados por el equipo
 
 ### Destruir la infraestructura
 
