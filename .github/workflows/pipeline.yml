@@ -284,6 +284,7 @@ jobs:
                   --query 'Listeners[?Port==`80`].ListenerArn | [0]' --output text)
                 if [ -n "$LISTENER" ] && [ "$LISTENER" != "None" ]; then
                   echo "ALB y listener HTTP disponibles: $ALB_HOST"
+                  echo "alb_url=http://$ALB_HOST" >> "$GITHUB_OUTPUT"
                   exit 0
                 fi
               fi
