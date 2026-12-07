@@ -13,9 +13,9 @@ variable "lambda_role_arn" {
   type        = string
 }
 
-variable "alert_email" {
-  description = "Correo electrónico donde llegarán las alertas de seguridad"
-  type        = string
+variable "alert_emails" {
+  description = "Destinatarios de alertas de seguridad"
+  type        = set(string)
 }
 
 variable "services" {

@@ -74,7 +74,7 @@ module "ecr_security" {
   environment     = var.environment
   ecr_repo_name   = var.app_name
   lambda_role_arn = data.aws_iam_role.labrole.arn
-  alert_email     = var.alert_email
+  alert_emails    = var.alert_emails
 
   depends_on = [module.ecr]
 }
